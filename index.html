@@ -142,6 +142,7 @@
     .media-btn.yt.on { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.45); }
     .media-btn.sp.on { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.45); }
     .media-sync-row { display: flex; gap: 5px; align-items: center; }
+    .media-sync-input {
       flex: 1; min-width: 0; padding: 4px 7px; border-radius: 6px;
       border: 1px solid var(--border); background: rgba(6,11,20,0.88);
       color: var(--text); font-size: 0.68rem; user-select: text;
@@ -295,11 +296,31 @@
       <!-- LEFT COLUMN: Expanded Media Deck, Compact Coolant/Oil Temp, Battery Voltage -->
       <section class="col-left">
         <div class="card media-card">
-          <div class="media-inner" style="justify-content:center; gap:6px; padding:7px 9px;">
-            <div class="label">Media Launcher</div>
-            <div class="media-btns" style="grid-template-columns:1fr 1fr; gap:6px;">
-              <button id="btn-yt" class="media-btn yt" type="button" style="padding:8px 6px; font-size:0.74rem;">YouTube Music</button>
-              <button id="btn-sp" class="media-btn sp" type="button" style="padding:8px 6px; font-size:0.74rem;">Spotify</button>
+          <div id="media-art-bg" class="media-art-bg"></div>
+          <div class="media-inner" style="gap:5px; padding:7px 9px;">
+            <div class="media-head">
+              <div class="media-now">
+                <div id="media-thumb" class="media-thumb"></div>
+                <div class="media-meta">
+                  <div id="media-title" class="media-title">No YTM Track</div>
+                  <div id="media-artist" class="media-artist">Bridge / Session Idle</div>
+                </div>
+              </div>
+              <span id="media-src-tag" class="media-src-tag">IDLE</span>
+            </div>
+            <div class="media-seek"><i id="media-seek-fill"></i></div>
+            <div class="media-transport">
+              <button id="btn-media-prev" class="t-btn" type="button">⏮</button>
+              <button id="btn-media-play" class="t-btn" type="button">▶/⏸</button>
+              <button id="btn-media-next" class="t-btn" type="button">⏭</button>
+            </div>
+            <div class="media-btns" style="grid-template-columns:1fr 1fr; gap:5px;">
+              <button id="btn-yt" class="media-btn yt" type="button" style="padding:5px 6px; font-size:0.7rem;">YouTube Music</button>
+              <button id="btn-sp" class="media-btn sp" type="button" style="padding:5px 6px; font-size:0.7rem;">Spotify</button>
+            </div>
+            <div class="media-sync-row">
+              <input id="media-bridge-url" class="media-sync-input" type="text" value="http://127.0.0.1:8765/media" placeholder="Bridge URL" />
+              <button id="btn-media-sync" class="btn" type="button" style="padding:4px 7px; font-size:0.66rem;">SYNC</button>
             </div>
           </div>
         </div>
@@ -349,6 +370,7 @@
           <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
           <button id="btn-center" class="map-btn active" type="button">CTR</button>
           <button id="btn-poi" class="map-btn" type="button">POI</button>
+          <button id="btn-3d" class="map-btn" type="button">3D</button>
         </div>
 
         <div id="aa-sheet" class="aa-search-sheet">
@@ -541,7 +563,151 @@
     // Drawer
     $("btn-log").onclick = () => $("drawer").classList.toggle("open");
 
-    // Media launch buttons
+    // Media launch buttons + Android Widget / MediaSession Bridge
+    const mediaState = {
+      title: "No YTM Track",
+      artist: "Bridge / Session Idle",
+      album: "",
+      packageName: "",
+      source: "IDLE",
+      playing: false,
+      positionMs: 0,
+      durationMs: 0,
+      artworkUrl: "",
+      updatedAt: 0
+    };
+
+    function sanitizeArtworkUrl(url) {
+      if (!url || typeof url !== "string") return "";
+      const trimmed = url.trim();
+      if (/^(https?:\/\/|data:image\/(png|jpeg|jpg|webp);base64,)/i.test(trimmed)) return trimmed;
+      return "";
+    }
+
+    function renderMediaCard() {
+      const titleEl = $("media-title");
+      const artistEl = $("media-artist");
+      const tagEl = $("media-src-tag");
+      const thumbEl = $("media-thumb");
+      const bgEl = $("media-art-bg");
+      const seekEl = $("media-seek-fill");
+      const ytBtn = $("btn-yt");
+      const spBtn = $("btn-sp");
+      const playBtn = $("btn-media-play");
+
+      if (titleEl) titleEl.textContent = mediaState.title || "No YTM Track";
+      if (artistEl) {
+        const sub = mediaState.artist || "Bridge / Session Idle";
+        artistEl.textContent = mediaState.album ? `${sub} · ${mediaState.album}` : sub;
+      }
+      if (tagEl) {
+        tagEl.textContent = mediaState.playing ? (mediaState.source || "LIVE") : (mediaState.source === "IDLE" ? "IDLE" : "PAUSED");
+        tagEl.style.color = mediaState.playing ? "#4ade80" : "var(--muted)";
+      }
+      if (playBtn) playBtn.textContent = mediaState.playing ? "⏸" : "▶";
+
+      const art = sanitizeArtworkUrl(mediaState.artworkUrl);
+      if (thumbEl) {
+        thumbEl.style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : `url("./icon-192.png")`;
+      }
+      if (bgEl) {
+        bgEl.style.backgroundImage = art
+          ? `url("${art.replace(/"/g, "")}")`
+          : `radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%)`;
+      }
+      if (seekEl) {
+        const pct = mediaState.durationMs > 0
+          ? Math.max(0, Math.min(100, (mediaState.positionMs / mediaState.durationMs) * 100))
+          : (mediaState.playing ? 32 : 0);
+        seekEl.style.width = `${pct.toFixed(1)}%`;
+      }
+
+      const isYtm = /youtube\.music|ytm/i.test(mediaState.source + " " + mediaState.packageName);
+      const isSp = /spotify/i.test(mediaState.source + " " + mediaState.packageName);
+      ytBtn?.classList.toggle("on", isYtm && mediaState.playing);
+      spBtn?.classList.toggle("on", isSp && mediaState.playing);
+    }
+
+    function applyExternalMediaPayload(raw) {
+      if (!raw || typeof raw !== "object") return;
+      const payload = raw.type === "BK2_MEDIA_STATE" && raw.payload ? raw.payload : raw;
+      const pkg = String(payload.packageName || payload.package || "");
+      const title = String(payload.title || payload.track || "").trim();
+      const artist = String(payload.artist || "").trim();
+      if (title) mediaState.title = title;
+      if (artist) mediaState.artist = artist;
+      if (payload.album !== undefined) mediaState.album = String(payload.album || "");
+      if (pkg) mediaState.packageName = pkg;
+      mediaState.playing = Boolean(payload.playing ?? payload.isPlaying ?? false);
+      mediaState.positionMs = Number(payload.positionMs ?? payload.position ?? 0) || 0;
+      mediaState.durationMs = Number(payload.durationMs ?? payload.duration ?? 0) || 0;
+      if (payload.artworkUrl || payload.artwork) {
+        mediaState.artworkUrl = sanitizeArtworkUrl(payload.artworkUrl || payload.artwork);
+      }
+      mediaState.source = /youtube\.music/i.test(pkg)
+        ? "YTM"
+        : (/spotify/i.test(pkg) ? "SPOTIFY" : String(payload.source || "BRIDGE").toUpperCase());
+      mediaState.updatedAt = Date.now();
+      renderMediaCard();
+    }
+
+    window.bk2UpdateMedia = applyExternalMediaPayload;
+
+    let mediaBridgeTimer = null;
+    let mediaBridgeUrl = localStorage.getItem("bk2_media_bridge_url") || "http://127.0.0.1:8765/media";
+    if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl;
+
+    async function pollMediaBridge(manual = false) {
+      if (!mediaBridgeUrl) return;
+      try {
+        const res = await fetchWithTimeout(mediaBridgeUrl, { cache: "no-store" }, 1800);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        applyExternalMediaPayload(data);
+        if (manual) log(`Media bridge synced: ${mediaState.title}`);
+      } catch (e) {
+        if (manual) log(`Media bridge offline (${e.message})`);
+      }
+    }
+
+    function sendMediaCommand(action) {
+      const msg = { type: "BK2_MEDIA_CMD", action, ts: Date.now() };
+      try { mediaChannel?.postMessage(msg); } catch {}
+      try { window.AndroidMediaBridge?.onMediaCommand?.(action); } catch {}
+      if (mediaBridgeUrl) {
+        const cmdUrl = mediaBridgeUrl.replace(/\/media\/?$/, "/command");
+        fetchWithTimeout(cmdUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action })
+        }, 1500).catch(() => {});
+      }
+      log(`Media cmd: ${action}`);
+    }
+
+    let mediaChannel = null;
+    if ("BroadcastChannel" in window) {
+      try {
+        mediaChannel = new BroadcastChannel("bk2_ytm_bridge");
+        mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data);
+      } catch {}
+    }
+
+    window.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data);
+    });
+
+    if ("mediaSession" in navigator && navigator.mediaSession.metadata) {
+      const md = navigator.mediaSession.metadata;
+      applyExternalMediaPayload({
+        title: md.title,
+        artist: md.artist,
+        album: md.album,
+        source: "SESSION",
+        playing: navigator.mediaSession.playbackState === "playing"
+      });
+    }
+
     $("btn-yt").onclick = () => {
       log("Media: Launching YouTube Music");
       window.open("https://music.youtube.com", "_blank", "noopener");
@@ -550,6 +716,21 @@
       log("Media: Launching Spotify");
       window.open("https://open.spotify.com", "_blank", "noopener");
     };
+    $("btn-media-prev").onclick = () => sendMediaCommand("PREV");
+    $("btn-media-play").onclick = () => {
+      mediaState.playing = !mediaState.playing;
+      renderMediaCard();
+      sendMediaCommand(mediaState.playing ? "PLAY" : "PAUSE");
+    };
+    $("btn-media-next").onclick = () => sendMediaCommand("NEXT");
+    $("btn-media-sync").onclick = () => {
+      mediaBridgeUrl = ($("media-bridge-url")?.value || "").trim();
+      localStorage.setItem("bk2_media_bridge_url", mediaBridgeUrl);
+      pollMediaBridge(true);
+    };
+
+    renderMediaCard();
+    mediaBridgeTimer = setInterval(() => pollMediaBridge(false), 3000);
 
     // Telemetry zones & 0-to-start safety
     function applyZones(rpm, tps) {
@@ -608,7 +789,6 @@
       applyOilWarmup(oilF || 0, gear);
     }
 
-    // Strict 0-to-start initialization before OBD connection
     updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
 
     // Demo 1st-4th gear pull
@@ -626,9 +806,9 @@
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
     let zoomLevel = 1.35;
     let panOffsetPx = { x: 0, y: 0 };
-    let viewPitchDeg = 0;      // 0 = top-down 2D, up to 62 = tilted 3D HUD view
-    let viewYawDeg = 0;        // manual 1-finger yaw offset in degrees
-    let gestureMode = "NONE";  // NONE | TILT | PINCH
+    let viewPitchDeg = 22;
+    let viewYawDeg = 0;
+    let gestureMode = "NONE";
     let activePointers = new Map();
     let pinchStartDist = 0;
     let pinchStartZoom = 1.35;
@@ -641,7 +821,7 @@
     let showPoi = false;
     let activeRoute = null;
     let routeSimActive = false;
-    let routeDistanceM = 0;       // continuous arc-length distance along route
+    let routeDistanceM = 0;
     let routeTotalLenM = 0;
     let routeCumDistM = [];
     let routeHeadingDeg = 0;
@@ -657,7 +837,6 @@
       lastFixTs: 0
     };
 
-    // Wasatch Front arterial & interstate fallback geometry (Riverdale / I-15 / I-84 / US-89 / Washington Blvd)
     const OFFLINE_CORRIDORS = [
       { kind: "highway", name: "I-15", pts: [[41.45, -112.03], [41.27, -112.02], [41.18, -112.00], [41.07, -111.97], [40.76, -111.90]] },
       { kind: "highway", name: "I-84", pts: [[41.25, -112.09], [41.20, -112.02], [41.17, -111.96], [41.14, -111.83]] },
@@ -740,7 +919,6 @@
       return { lon, lat, heading, seg };
     }
 
-    // Deterministic HUD Mount & Watchdog Controller
     const hudMountState = {
       domReady: false,
       canvasSized: false,
@@ -779,7 +957,6 @@
           hudMountState.canvasSized = canvas.width >= 4 && canvas.height >= 4;
         }
       }
-      // Guarantee search/nav overlay buttons remain accessible above canvas
       if ($("btn-search")) $("btn-search").style.zIndex = "7";
       if ($("aa-sheet")) $("aa-sheet").style.zIndex = "12";
       if (reason !== "boot" && performance.now() - hudMountState.lastHealTs > 6000) {
@@ -788,7 +965,6 @@
       }
     }
 
-    // Restore last saved route on startup so offline driving immediately has a route
     (async () => {
       await openOfflineDB();
       hudMountState.dbReady = true;
@@ -818,7 +994,6 @@
             liveGps.active = true;
             log(`Live GPS locked: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
           }
-          // Auto-reroute if off active route by >180m when online
           if (activeRoute && !routeSimActive && isOnline) {
             const coords = activeRoute.coords;
             let minDistM = Infinity;
@@ -921,7 +1096,6 @@
         $("aa-eta").textContent = `${durationMin} min · ${distMiles} mi remaining`;
         if (!silent) log(`Route ready: ${destName} (${distMiles} mi)`);
       } catch (e) {
-        // Offline great-circle fallback route so car-following still works without OSRM
         const dMi = +haversineMiles(origin.lat, origin.lon, destLat, destLon).toFixed(1);
         const coords = [];
         for (let i = 0; i <= 24; i++) {
@@ -1061,7 +1235,6 @@
       tileCache.set(key, entry);
       trimTileCache();
 
-      // Check persistent IndexedDB first for instant offline rendering
       idbGetTileBlob(key).then((blob) => {
         if (blob && blob.size >= 300) {
           const objUrl = URL.createObjectURL(blob);
@@ -1074,7 +1247,6 @@
             entry.loading = false;
           };
           img.src = objUrl;
-          // Background refresh if online
           if (isOnline) fetchAndStoreTile(key, z, wx, y, entry);
         } else if (isOnline) {
           fetchAndStoreTile(key, z, wx, y, entry);
@@ -1086,7 +1258,6 @@
       return entry;
     }
 
-    // Pre-cache current corridor tiles into IndexedDB + Service Worker
     async function cacheCurrentArea() {
       const zooms = [13, 14, 15];
       let count = 0;
@@ -1139,7 +1310,6 @@
         return;
       }
 
-      // Double-tap zoom in/out toggle on touch/pointer
       const now = performance.now();
       const dt = now - lastTapTs;
       const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
@@ -1176,7 +1346,6 @@
       if (!isDraggingMap || gestureMode !== "TILT") return;
       const dx = e.clientX - dragStart.x;
       const dy = e.clientY - dragStart.y;
-      // 1-finger touch/scroll adjusts 3D view pitch (vertical) and yaw (horizontal)
       viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - dy * 0.28).toFixed(1)));
       viewYawDeg = Math.round(((dragBase.yaw + dx * 0.45) % 360 + 360) % 360);
       $("btn-center")?.classList.remove("active");
@@ -1209,7 +1378,6 @@
         const delta = e.deltaY < 0 ? 0.15 : -0.15;
         zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + delta).toFixed(2)));
       } else {
-        // 1-finger trackpad/mouse scroll tilts 3D view angle; Shift+scroll rotates yaw
         if (e.shiftKey) {
           viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
         } else {
@@ -1229,7 +1397,6 @@
       ctx.scale(1, pitchFactor);
       ctx.rotate((headingDeg * Math.PI) / 180);
 
-      // Headlight beams
       const beamGrad = ctx.createLinearGradient(0, -34, 0, -135);
       beamGrad.addColorStop(0, `rgba(147, 197, 253, ${0.34 * pulse})`);
       beamGrad.addColorStop(1, "rgba(147, 197, 253, 0)");
@@ -1242,26 +1409,22 @@
       ctx.closePath();
       ctx.fill();
 
-      // Ground halo
       ctx.fillStyle = "rgba(59, 130, 246, 0.24)";
       ctx.beginPath();
       ctx.ellipse(0, 2, 26, 44, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Chassis
       ctx.fillStyle = "#e2e8f0";
       ctx.beginPath();
       ctx.roundRect(-17, -34, 34, 68, 11);
       ctx.fill();
 
-      // Tail light bar
       ctx.shadowColor = "#ef4444";
       ctx.shadowBlur = 10;
       ctx.fillStyle = "#ef4444";
       ctx.fillRect(-11, 29, 22, 4);
       ctx.shadowBlur = 0;
 
-      // Windshield & cabin
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
       ctx.roundRect(-12, -22, 24, 14, 4);
@@ -1271,7 +1434,6 @@
       ctx.roundRect(-12, -7, 24, 28, 6);
       ctx.fill();
       if (pitchDeg > 4) {
-        // Simple 3D extruded roof & side-pillar highlight
         ctx.fillStyle = "rgba(147, 197, 253, 0.22)";
         ctx.beginPath();
         ctx.roundRect(-10, -12 - lift3d * 0.45, 20, 24, 5);
@@ -1317,7 +1479,6 @@
         if (routeTotalLenM <= 1) prepareRouteArcLength(activeRoute);
 
         if (routeSimActive) {
-          // Smooth arc-length driving (~52 mph = 23.2 m/s) along active route
           routeDistanceM += 23.2 * dtSec;
           if (routeDistanceM >= routeTotalLenM) routeDistanceM = 0;
           const sampled = sampleRouteAtDistance(routeDistanceM);
@@ -1327,7 +1488,6 @@
           routeHeadingDeg = (routeHeadingDeg + delta * Math.min(1, dtSec * 8) + 360) % 360;
           carHeading = routeHeadingDeg;
         } else if (liveGps.active) {
-          // Map-match live GPS to nearest route segment & advance arc-length
           let bestDistM = Infinity;
           let bestIdx = 0;
           for (let i = 0; i < coords.length; i++) {
@@ -1363,7 +1523,6 @@
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
-      // World 3D camera transform (pitch foreshortening + manual yaw rotation around car pivot)
       const pivotY = cy + horizonShiftY;
       ctx.save();
       ctx.translate(cx, pivotY);
@@ -1371,7 +1530,6 @@
       ctx.rotate((viewYawDeg * Math.PI) / 180);
       ctx.translate(-cx, -pivotY);
 
-      // 1) Base offline vector grid + Wasatch Front corridors (prevents blank strips on partial/offline zoom)
       ctx.save();
       const block = TILE_SIZE * tileScale;
       const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
@@ -1412,7 +1570,6 @@
       });
       ctx.restore();
 
-      // 2) Parent-tile overzoom fallback (z-1 and z-2) so zooming never blanks out
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
           const dx = cx - panOffsetPx.x + (tx * TILE_SIZE - centerWorld.x) * tileScale;
@@ -1467,7 +1624,49 @@
         }
       }
 
-      // Active Route polyline + remaining highlight + destination pin
+      // 3) Perspective-projected 3D building & block massing layer (rendered over tiles)
+      if (viewPitchDeg > 1) {
+        const pitchRatio = Math.min(1, viewPitchDeg / 55);
+        const block = TILE_SIZE * tileScale;
+        const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
+        const sy = ((pivotY - panOffsetPx.y - (centerWorld.y * tileScale) % block) % block + block) % block;
+        ctx.save();
+        for (let gy = sy - block * 2; gy < r.height + block * 2; gy += block) {
+          for (let gx = sx - block * 2; gx < r.width + block * 2; gx += block) {
+            const hash = Math.abs(Math.sin(Math.round((gx - sx) / block) * 12.9898 + Math.round((gy - sy) / block) * 78.233)) % 1;
+            if (hash < 0.22) continue;
+            const pad = Math.max(12, block * 0.16);
+            const bw = Math.max(16, block - pad * 2);
+            const bh = Math.max(16, block - pad * 2);
+            const bx = gx + pad;
+            const by = gy + pad;
+            const h = (14 + hash * 42) * pitchRatio * Math.min(1.35, Math.max(0.65, tileScale));
+
+            ctx.fillStyle = "rgba(2, 6, 14, 0.42)";
+            ctx.fillRect(bx + 4, by + 4, bw, bh);
+
+            const wallGrad = ctx.createLinearGradient(bx, by + bh - h, bx, by + bh);
+            wallGrad.addColorStop(0, "rgba(30, 58, 110, 0.78)");
+            wallGrad.addColorStop(1, "rgba(11, 22, 44, 0.90)");
+            ctx.fillStyle = wallGrad;
+            ctx.beginPath();
+            ctx.moveTo(bx, by + bh);
+            ctx.lineTo(bx + bw, by + bh);
+            ctx.lineTo(bx + bw, by + bh - h);
+            ctx.lineTo(bx, by + bh - h);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = hash > 0.72 ? "rgba(59, 130, 246, 0.34)" : "rgba(23, 43, 78, 0.82)";
+            ctx.strokeStyle = "rgba(147, 197, 253, 0.28)";
+            ctx.lineWidth = 1;
+            ctx.fillRect(bx, by - h, bw, bh);
+            ctx.strokeRect(bx, by - h, bw, bh);
+          }
+        }
+        ctx.restore();
+      }
+
       if (coords) {
         const mapOx = cx - panOffsetPx.x;
         const mapOy = pivotY - panOffsetPx.y;
@@ -1541,9 +1740,8 @@
           ctx.fill();
         });
       }
-      ctx.restore(); // end 3D world transform
+      ctx.restore();
 
-      // Adjust car visual angle relative to manual yaw so heading stays consistent
       const adjustedCarHeading = ((carHeading - viewYawDeg) % 360 + 360) % 360;
       drawCoupe(cx + panOffsetPx.x, pivotY + panOffsetPx.y, adjustedCarHeading, now, viewPitchDeg);
 
@@ -1562,12 +1760,11 @@
     }
     requestAnimationFrame(frame);
 
-    // Service Worker registration
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v31)"))
+          .then(() => log("Service Worker active (bk2-hud-v33)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1575,7 +1772,7 @@
     // Read-Only OBD-II BLE Telemetry Translator & GATT Poller
     let obdPollTimer = null;
     let obdBusy = false;
-    let obdTranslatorMode = "AUTO"; // AUTO | ELM_ASCII | CAN_HEADER | PASSIVE_STREAM
+    let obdTranslatorMode = "AUTO";
     let obdRawSamplesLogged = 0;
     const obdState = { rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
 
@@ -1590,16 +1787,13 @@
 
     function normalizeHexStream(rawText, rawBytes) {
       let ascii = String(rawText || "");
-      // Strip common ELM prompts, NULs, carriage/line noise, and ISO-TP line indices ("0:", "1:")
       ascii = ascii.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f>]/g, " ");
-      // Extract hex byte pairs after CAN arbitration IDs (e.g. "7E8 03 41 0C 1A F8" or "18DAF110 03 41 0C")
       const lines = ascii.split(/\r|\n/).map((l) => l.trim()).filter(Boolean);
       const hexChunks = [];
       for (const line of lines) {
         if (/^(NO DATA|STOPPED|SEARCHING|ERROR|UNABLE|BUS INIT|\?)/i.test(line)) continue;
         const tokens = line.split(/[^0-9A-Fa-f]+/).filter((t) => /^[0-9A-Fa-f]{2}$/.test(t));
         if (tokens.length >= 2) {
-          // If first token looks like a 3-byte/4-byte CAN header fragment, keep pairs from 41xx onward
           const joined = tokens.join("").toUpperCase();
           const pIdx = joined.indexOf("41");
           if (pIdx !== -1) hexChunks.push(joined.slice(pIdx));
@@ -1607,7 +1801,6 @@
         }
       }
       if (hexChunks.length) return hexChunks.join("");
-      // Fallback: raw binary frame translation (if dongle sends non-ASCII bytes)
       if (rawBytes && rawBytes.length >= 3) {
         let hex = "";
         for (let i = 0; i < rawBytes.length; i++) {
@@ -1621,9 +1814,7 @@
     function parseTranslatedPid(rawText, pid, rawBytes) {
       const pidUpper = String(pid || "").toUpperCase();
       const clean = normalizeHexStream(rawText, rawBytes);
-      // Standard Mode 01 response: 41 <PID> <A> [B]
       let idx = clean.indexOf("41" + pidUpper);
-      // Tolerate single-nibble/header-shifted frames like 0341<PID> or 61<PID> on some clones
       if (idx === -1) idx = clean.indexOf("61" + pidUpper);
       if (idx === -1) return null;
       const bytes = [];
@@ -1683,7 +1874,6 @@
 
     async function discoverReadOnlyUart(server) {
       let txChar = null, rxChar = null, profileName = "CUSTOM-GATT";
-      // 1. Check known OBD/UART profiles first
       for (const p of OBD_KNOWN_PROFILES) {
         try {
           const svc = await server.getPrimaryService(p.svc);
@@ -1695,7 +1885,6 @@
           if (rxChar) { profileName = p.name; break; }
         } catch {}
       }
-      // 2. Auto-detect across ALL exposed GATT services (read-only telemetry discovery)
       if (!rxChar && server.getPrimaryServices) {
         try {
           const svcs = await server.getPrimaryServices();
@@ -1749,7 +1938,6 @@
           log(`RX sample: "${chunk.trim().slice(0, 32)}" [${hexPreview}]`);
         }
 
-        // Passive read-only telemetry translation if dongle streams without waiting for '>'
         if (parsePassiveTelemetryTokens(textBuf)) {
           passiveHits++;
           updateTelemetry(obdState);
@@ -1794,7 +1982,6 @@
         }, 650);
       });
 
-      // Safe read-only ELM/CAN init probe
       await sendCmd("ATZ", "\r");
       await sendCmd("ATE0", "\r");
       await sendCmd("ATL0", "\r");
@@ -1806,7 +1993,6 @@
         obdTranslatorMode = /7E[0-9A-F]|18DA/i.test(probe.text) ? "CAN_HEADER" : "ELM_ASCII";
         updateTelemetry(obdState);
       } else {
-        // Fallback: try CRLF & standard headers-off mode
         await sendCmd("ATH0", "\r\n");
         obdTranslatorMode = passiveHits > 0 ? "PASSIVE_STREAM" : "ELM_ASCII";
       }
@@ -1841,7 +2027,6 @@
       obdBusy = false;
     }
 
-    // Safe re-bind guard for topbar, drawer, media, and map rail buttons
     (function bindHudControls() {
       const bind = (id, fn) => {
         const el = $(id);
@@ -1876,13 +2061,20 @@
       bind("btn-center", () => {
         zoomLevel = 1.35;
         panOffsetPx = { x: 0, y: 0 };
-        viewPitchDeg = 0;
+        viewPitchDeg = 22;
         viewYawDeg = 0;
         routeSimActive = false;
         $("aa-sim-route").textContent = "Sim Drive";
         $("btn-center")?.classList.add("active");
-        log("Map centered");
+        $("btn-3d")?.classList.toggle("active", viewPitchDeg > 1);
+        log("Map centered (3D 22°)");
       });
+      bind("btn-3d", () => {
+        viewPitchDeg = viewPitchDeg > 1 ? 0 : 42;
+        $("btn-3d")?.classList.toggle("active", viewPitchDeg > 1);
+        log(`3D pitch: ${viewPitchDeg}°`);
+      });
+      if ($("btn-3d")) $("btn-3d").classList.toggle("active", viewPitchDeg > 1);
       bind("btn-poi", async () => {
         showPoi = !showPoi;
         $("btn-poi")?.classList.toggle("active", showPoi);
@@ -1947,7 +2139,6 @@
       hudMountState.controlsBound = true;
     })();
 
-    // Deterministic mount order & continuous self-check watchdog
     function runOrderedHudMount(stage = "init") {
       hudMountState.domReady = Boolean(document.body && canvas && $("hud-canvas"));
       updateNetBadge();
@@ -1955,7 +2146,6 @@
       if (!hudMountState.canvasSized) {
         requestAnimationFrame(() => ensureMapSurfaceReady("raf-retry"));
       }
-      // Keep visible tiles refreshed around current center without clobbering cached/offline layers
       const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
       const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
       const tx0 = Math.floor(center.x / TILE_SIZE);
@@ -1991,7 +2181,6 @@
           requestAnimationFrame(frame);
         }
       }
-      // Periodically verify center tile slot exists in memory/IDB
       const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
       const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
       const tx = Math.floor(center.x / TILE_SIZE);
