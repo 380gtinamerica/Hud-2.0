@@ -739,8 +739,58 @@
       return { lon, lat, heading, seg };
     }
 
+    // Deterministic HUD Mount & Watchdog Controller
+    const hudMountState = {
+      domReady: false,
+      canvasSized: false,
+      dbReady: false,
+      routeRestored: false,
+      gpsWatchStarted: false,
+      controlsBound: false,
+      loopRunning: false,
+      lastFrameTs: 0,
+      watchdogTicks: 0,
+      lastHealTs: 0
+    };
+
+    function ensureMapSurfaceReady(reason = "boot") {
+      const wrap = document.querySelector(".map-wrap");
+      if (wrap) {
+        const wr = wrap.getBoundingClientRect();
+        if (wr.width < 10 || wr.height < 10) {
+          wrap.style.minHeight = "220px";
+          wrap.style.minWidth = "220px";
+        }
+      }
+      if (canvas) {
+        canvas.style.display = "block";
+        canvas.style.visibility = "visible";
+        canvas.style.opacity = "1";
+        canvas.style.touchAction = "none";
+        const r = canvas.getBoundingClientRect();
+        if (r.width >= 2 && r.height >= 2) {
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const targetW = Math.round(r.width * dpr);
+          const targetH = Math.round(r.height * dpr);
+          if (canvas.width !== targetW || canvas.height !== targetH || canvasDpr !== dpr) {
+            resizeCanvas();
+          }
+          hudMountState.canvasSized = canvas.width >= 4 && canvas.height >= 4;
+        }
+      }
+      // Guarantee search/nav overlay buttons remain accessible above canvas
+      if ($("btn-search")) $("btn-search").style.zIndex = "7";
+      if ($("aa-sheet")) $("aa-sheet").style.zIndex = "12";
+      if (reason !== "boot" && performance.now() - hudMountState.lastHealTs > 6000) {
+        hudMountState.lastHealTs = performance.now();
+        log(`Map self-heal (${reason}): canvas=${canvas.width}x${canvas.height}, zoom=${zoomLevel.toFixed(2)}, pitch=${viewPitchDeg}°`);
+      }
+    }
+
     // Restore last saved route on startup so offline driving immediately has a route
     (async () => {
+      await openOfflineDB();
+      hudMountState.dbReady = true;
       const saved = await idbLoadLastRoute();
       if (saved && Array.isArray(saved.coords) && saved.coords.length > 1) {
         activeRoute = saved;
@@ -750,6 +800,7 @@
         $("aa-banner").classList.add("active");
         log(`Restored offline route: ${saved.destName}`);
       }
+      hudMountState.routeRestored = true;
     })();
 
     if (navigator.geolocation) {
@@ -1231,11 +1282,17 @@
 
     let lastFrameTs = performance.now();
     function frame(now) {
+      hudMountState.loopRunning = true;
+      hudMountState.lastFrameTs = now;
       const dtSec = Math.min(0.1, Math.max(0.001, (now - lastFrameTs) / 1000));
       lastFrameTs = now;
 
       const r = canvas.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) { requestAnimationFrame(frame); return; }
+      if (r.width < 2 || r.height < 2 || canvas.width < 2 || canvas.height < 2) {
+        ensureMapSurfaceReady("zero-size");
+        requestAnimationFrame(frame);
+        return;
+      }
       if (canvas.width !== Math.round(r.width * canvasDpr) || canvas.height !== Math.round(r.height * canvasDpr)) {
         resizeCanvas();
       }
@@ -1510,7 +1567,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v28)"))
+          .then(() => log("Service Worker active (bk2-hud-v30)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1806,10 +1863,6 @@
         }
         log(demoOn ? "Demo 0-60 pull started" : "Demo stopped");
       });
-      bind("btn-nav", () => {
-        if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open");
-        else openSheet(true);
-      });
       bind("btn-search", () => {
         if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open");
         else openSheet(true);
@@ -1891,7 +1944,64 @@
           log("BLE canceled/failed: " + e.message);
         }
       });
+      hudMountState.controlsBound = true;
     })();
+
+    // Deterministic mount order & continuous self-check watchdog
+    function runOrderedHudMount(stage = "init") {
+      hudMountState.domReady = Boolean(document.body && canvas && $("hud-canvas"));
+      updateNetBadge();
+      ensureMapSurfaceReady(stage);
+      if (!hudMountState.canvasSized) {
+        requestAnimationFrame(() => ensureMapSurfaceReady("raf-retry"));
+      }
+      // Keep visible tiles refreshed around current center without clobbering cached/offline layers
+      const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
+      const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
+      const tx0 = Math.floor(center.x / TILE_SIZE);
+      const ty0 = Math.floor(center.y / TILE_SIZE);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          getCartoTile(z, tx0 + dx, ty0 + dy);
+        }
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => runOrderedHudMount("DOMContentLoaded"), { once: true });
+    } else {
+      runOrderedHudMount("immediate");
+    }
+    window.addEventListener("load", () => runOrderedHudMount("load"), { once: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        lastFrameTs = performance.now();
+        runOrderedHudMount("visibility");
+      }
+    });
+
+    setInterval(() => {
+      hudMountState.watchdogTicks++;
+      updateNetBadge();
+      const stalled = !hudMountState.loopRunning || (performance.now() - hudMountState.lastFrameTs > 2500);
+      if (canvas.width < 4 || canvas.height < 4 || stalled) {
+        ensureMapSurfaceReady(stalled ? "loop-stall" : "canvas-empty");
+        if (stalled) {
+          lastFrameTs = performance.now();
+          requestAnimationFrame(frame);
+        }
+      }
+      // Periodically verify center tile slot exists in memory/IDB
+      const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
+      const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
+      const tx = Math.floor(center.x / TILE_SIZE);
+      const ty = Math.floor(center.y / TILE_SIZE);
+      const key = `${z}/${((tx % (1 << z)) + (1 << z)) % (1 << z)}/${ty}`;
+      const entry = tileCache.get(key);
+      if (!entry || (!entry.loaded && !entry.loading && isOnline)) {
+        getCartoTile(z, tx, ty);
+      }
+    }, 3000);
   </script>
 </body>
 </html>
