@@ -1,4 +1,4 @@
-const APP_CACHE = "bk2-hud-v18";
+const APP_CACHE = "bk2-hud-v19";
 const TILE_CACHE = "bk2-map-tiles-v1";
 
 const APP_ASSETS = [
@@ -97,4 +97,5 @@ self.addEventListener("fetch", (event) => {
       })
     );
   }
+
 });
