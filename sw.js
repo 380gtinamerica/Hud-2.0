@@ -1,8 +1,8 @@
-const CACHE_NAME = "bk2-hud-v49";
+const CACHE_NAME = "bk2-hud-v50";
 const ASSETS = [
   "./",
-  "./index.html?v=49",
-  "./manifest.json?v=49",
+  "./index.html?v=50",
+  "./manifest.json?v=50",
   "./icon-192.png"
 ];
 
