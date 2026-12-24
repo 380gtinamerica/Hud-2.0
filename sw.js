@@ -1,4 +1,4 @@
-const APP_CACHE = "bk2-hud-v23";
+const APP_CACHE = "bk2-hud-v24";
 const TILE_CACHE = "bk2-map-tiles-v1";
 
 const APP_ASSETS = [
