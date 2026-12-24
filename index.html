@@ -294,30 +294,11 @@
       <!-- LEFT COLUMN: Expanded Media Deck, Compact Coolant/Oil Temp, Battery Voltage -->
       <section class="col-left">
         <div class="card media-card">
-          <div id="media-art-bg" class="media-art-bg"></div>
-          <div class="media-inner">
-            <div class="media-head">
-              <div class="media-now">
-                <div id="media-thumb" class="media-thumb"></div>
-                <div class="media-meta">
-                  <div id="media-title" class="media-title">Ready for Playback</div>
-                  <div id="media-artist" class="media-artist">Connect YT/Spotify or sync track</div>
-                </div>
-              </div>
-              <span id="media-src-tag" class="media-src-tag">IDLE</span>
-            </div>
-
-            <div class="media-seek"><i id="media-seek-bar"></i></div>
-
-            <div class="media-transport">
-              <button id="btn-prev" class="t-btn" type="button">⏮</button>
-              <button id="btn-play" class="t-btn" type="button">⏯</button>
-              <button id="btn-next" class="t-btn" type="button">⏭</button>
-            </div>
-
-            <div class="media-btns">
-              <button id="btn-yt" class="media-btn yt" type="button">YouTube</button>
-              <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
+          <div class="media-inner" style="justify-content:center; gap:10px;">
+            <div class="label">Media Launcher</div>
+            <div class="media-btns" style="grid-template-columns:1fr; gap:8px;">
+              <button id="btn-yt" class="media-btn yt" type="button" style="padding:11px; font-size:0.82rem;">YouTube Music</button>
+              <button id="btn-sp" class="media-btn sp" type="button" style="padding:11px; font-size:0.82rem;">Spotify</button>
             </div>
           </div>
         </div>
@@ -458,174 +439,13 @@
     // Drawer
     $("btn-log").onclick = () => $("drawer").classList.toggle("open");
 
-    // Live Media Deck + Bridge (BroadcastChannel, postMessage, iTunes/oEmbed lookup)
-    const mediaChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("bk2-media-bridge") : null;
-    let activeMediaSource = "IDLE";
-    let mediaPlaying = false;
-    let seekPct = 32;
-
-    function normalizeSource(src) {
-      const s = String(src || "").trim().toUpperCase();
-      if (s.includes("SPOTIFY")) return "SPOTIFY";
-      if (s.includes("YT") || s.includes("YOUTUBE")) return "YT MUSIC";
-      return s || "IDLE";
-    }
-
-    let lastMediaUpdateAt = Date.now();
-    let mediaAutoTimer = null;
-
-    function applyMediaMetadata({ title, artist, artwork, source, playing, progressPct, updatedAt }) {
-      const cleanTitle = (title || "").trim();
-      const cleanArtist = (artist || "").trim();
-      if (cleanTitle) $("media-title").textContent = cleanTitle;
-      if (cleanArtist) $("media-artist").textContent = cleanArtist;
-      if (source) {
-        const norm = normalizeSource(source);
-        activeMediaSource = norm;
-        $("media-src-tag").textContent = playing === false ? `${norm} · PAUSED` : norm;
-        $("btn-yt").classList.toggle("on", norm === "YT MUSIC");
-        $("btn-sp").classList.toggle("on", norm === "SPOTIFY");
-      }
-      if (typeof playing === "boolean") {
-        mediaPlaying = playing;
-        if (!playing && activeMediaSource !== "IDLE") {
-          $("media-src-tag").textContent = `${activeMediaSource} · PAUSED`;
-        }
-      }
-      if (typeof progressPct === "number" && Number.isFinite(progressPct)) {
-        seekPct = Math.max(0, Math.min(100, progressPct));
-        $("media-seek-bar").style.width = `${seekPct}%`;
-      }
-      if (artwork) {
-        $("media-thumb").style.backgroundImage = `url("${artwork}")`;
-        $("media-art-bg").style.backgroundImage = `url("${artwork}")`;
-        $("media-art-bg").style.opacity = mediaPlaying ? "0.55" : "0.28";
-      }
-      lastMediaUpdateAt = typeof updatedAt === "number" ? updatedAt : Date.now();
-      if ("mediaSession" in navigator && window.MediaMetadata) {
-        try {
-          navigator.mediaSession.metadata = new MediaMetadata({
-            title: $("media-title").textContent,
-            artist: $("media-artist").textContent,
-            artwork: artwork ? [{ src: artwork, sizes: "512x512", type: "image/jpeg" }] : []
-          });
-        } catch {}
-      }
-    }
-
-    if (mediaChannel) {
-      mediaChannel.onmessage = (ev) => {
-        if (ev?.data && typeof ev.data === "object") {
-          applyMediaMetadata(ev.data);
-          log(`Media bridge: ${ev.data.title || "update"}`);
-        }
-      };
-    }
-    window.addEventListener("message", (ev) => {
-      const d = ev?.data;
-      if (d && d.type === "BK2_MEDIA") applyMediaMetadata(d.payload || d);
-    });
-
-    async function fetchTrackMetadata(query, sourceLabel) {
-      const q = (query || "").trim();
-      if (!q) return;
-      try {
-        if (/open\.spotify\.com\/(track|album|playlist)\//i.test(q)) {
-          const r = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(q)}`);
-          if (r.ok) {
-            const j = await r.json();
-            applyMediaMetadata({ title: j.title || q, artist: "Spotify", artwork: j.thumbnail_url, source: "SPOTIFY", playing: true });
-            return;
-          }
-        }
-        if (/(youtube\.com|youtu\.be|music\.youtube\.com)/i.test(q)) {
-          const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(q)}&format=json`);
-          if (r.ok) {
-            const j = await r.json();
-            applyMediaMetadata({ title: j.title || q, artist: j.author_name || "YouTube Music", artwork: j.thumbnail_url, source: "YT MUSIC", playing: true });
-            return;
-          }
-        }
-        const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&limit=1`);
-        if (r.ok) {
-          const j = await r.json();
-          const item = j?.results?.[0];
-          if (item) {
-            const art = (item.artworkUrl100 || "").replace("100x100bb", "600x600bb");
-            applyMediaMetadata({
-              title: item.trackName || q,
-              artist: item.artistName || sourceLabel,
-              artwork: art || "./icon-192.png",
-              source: sourceLabel,
-              playing: true
-            });
-            log(`Synced track: ${item.trackName} - ${item.artistName}`);
-            return;
-          }
-        }
-      } catch (e) {
-        log("Metadata lookup error: " + e.message);
-      }
-      applyMediaMetadata({ title: q, artist: sourceLabel, source: sourceLabel, playing: true });
-    }
-
-    function setMediaPlayingState(nextPlaying) {
-      mediaPlaying = Boolean(nextPlaying);
-      const baseSrc = activeMediaSource === "IDLE" ? "MEDIA" : activeMediaSource;
-      $("media-src-tag").textContent = mediaPlaying ? baseSrc : `${baseSrc} · PAUSED`;
-      $("media-art-bg").style.opacity = mediaPlaying ? "0.55" : "0.28";
-      $("btn-play").textContent = mediaPlaying ? "⏸" : "⏯";
-      if ("mediaSession" in navigator) {
-        try { navigator.mediaSession.playbackState = mediaPlaying ? "playing" : "paused"; } catch {}
-      }
-      try {
-        const cur = JSON.parse(localStorage.getItem("bk2_last_media") || "{}");
-        localStorage.setItem("bk2_last_media", JSON.stringify({
-          ...cur,
-          title: $("media-title").textContent,
-          artist: $("media-artist").textContent,
-          source: activeMediaSource,
-          playing: mediaPlaying,
-          progressPct: seekPct
-        }));
-      } catch {}
-    }
-
-    function stepTrack(dir) {
-      mediaChannel?.postMessage({ cmd: dir < 0 ? "prev" : "next" });
-      seekPct = dir < 0 ? Math.max(0, seekPct - 15) : (seekPct >= 95 ? 10 : Math.min(100, seekPct + 15));
-      $("media-seek-bar").style.width = `${seekPct}%`;
-      if (activeMediaSource === "IDLE") activeMediaSource = "MEDIA";
-      setMediaPlayingState(true);
-      log(`Media: ${dir < 0 ? "Prev" : "Next"}`);
-    }
-
-    $("btn-prev").onclick = () => stepTrack(-1);
-    $("btn-next").onclick = () => stepTrack(1);
-    $("btn-play").onclick = () => {
-      const next = !mediaPlaying;
-      mediaChannel?.postMessage({ cmd: next ? "play" : "pause" });
-      setMediaPlayingState(next);
-      log(`Media: ${next ? "Play" : "Pause"}`);
-    };
-
-    if ("mediaSession" in navigator && navigator.mediaSession.setActionHandler) {
-      try {
-        navigator.mediaSession.setActionHandler("previoustrack", () => stepTrack(-1));
-        navigator.mediaSession.setActionHandler("nexttrack", () => stepTrack(1));
-        navigator.mediaSession.setActionHandler("play", () => { setMediaPlayingState(true); mediaChannel?.postMessage({ cmd: "play" }); });
-        navigator.mediaSession.setActionHandler("pause", () => { setMediaPlayingState(false); mediaChannel?.postMessage({ cmd: "pause" }); });
-      } catch {}
-    }
-
+    // Media launch buttons only (live feed scrapped)
     $("btn-yt").onclick = () => {
-      applyMediaMetadata({ source: "YT MUSIC", playing: true });
-      log("Media: YouTube Music");
+      log("Media: Launching YouTube Music");
       window.open("https://music.youtube.com", "_blank", "noopener");
     };
     $("btn-sp").onclick = () => {
-      applyMediaMetadata({ source: "SPOTIFY", playing: true });
-      log("Media: Spotify");
+      log("Media: Launching Spotify");
       window.open("https://open.spotify.com", "_blank", "noopener");
     };
 
@@ -736,6 +556,14 @@
       const dLon = toRad(lon2 - lon1);
       const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
       return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    function bearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => d * Math.PI / 180;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
     }
 
     function maneuverIcon(modifier, type) {
@@ -869,115 +697,6 @@
       $("aa-banner").classList.remove("active");
     };
 
-    // Hands-free media auto-population (no Sync/Bridge UI)
-    let pollTimer = null;
-    let activePollUrl = (localStorage.getItem("bk2_media_poll_url") || "").trim();
-    let pollInFlight = false;
-
-    async function runMediaPollTick() {
-      if (!activePollUrl || pollInFlight) return;
-      pollInFlight = true;
-      try {
-        const r = await fetch(activePollUrl, { cache: "no-store" });
-        if (!r.ok) return;
-        const d = await r.json();
-        if (d && (d.title || d.artist || typeof d.playing === "boolean")) {
-          applyMediaMetadata(d);
-        }
-      } catch {}
-      finally { pollInFlight = false; }
-    }
-
-    function startMediaPoll(url) {
-      if (pollTimer) clearInterval(pollTimer);
-      activePollUrl = (url || "").trim();
-      if (!activePollUrl) return;
-      runMediaPollTick();
-      pollTimer = setInterval(runMediaPollTick, 2500);
-    }
-
-    if (activePollUrl) startMediaPoll(activePollUrl);
-
-    // Refresh on wake / tab focus / network restore
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        runMediaPollTick();
-        try {
-          const saved = JSON.parse(localStorage.getItem("bk2_last_media") || "null");
-          if (saved) applyMediaMetadata(saved);
-        } catch {}
-      }
-    });
-    window.addEventListener("online", () => runMediaPollTick());
-
-    // Stale-state indicator while keeping last artwork
-    if (mediaAutoTimer) clearInterval(mediaAutoTimer);
-    mediaAutoTimer = setInterval(() => {
-      if (mediaPlaying && (Date.now() - lastMediaUpdateAt) > 90000 && activeMediaSource !== "IDLE") {
-        $("media-src-tag").textContent = `${activeMediaSource} · STALE`;
-        $("media-art-bg").style.opacity = "0.24";
-      }
-    }, 10000);
-
-    // URL hash media push (e.g. #media={"title":"...","artist":"..."})
-    function checkHashMedia() {
-      if (location.hash && location.hash.startsWith("#media=")) {
-        try {
-          const parsed = JSON.parse(decodeURIComponent(location.hash.slice(7)));
-          if (parsed && typeof parsed === "object") applyMediaMetadata(parsed);
-        } catch {}
-      }
-    }
-    window.addEventListener("hashchange", checkHashMedia);
-    checkHashMedia();
-
-    // Hydrate last media & sync across same-origin tabs/frames
-    try {
-      const savedMedia = JSON.parse(localStorage.getItem("bk2_last_media") || "null");
-      if (savedMedia) applyMediaMetadata(savedMedia);
-    } catch {}
-    window.addEventListener("storage", (e) => {
-      if (e.key === "bk2_last_media" && e.newValue) {
-        try { applyMediaMetadata(JSON.parse(e.newValue)); } catch {}
-      }
-    });
-
-    const origApplyMedia = applyMediaMetadata;
-    applyMediaMetadata = function(meta) {
-      origApplyMedia(meta);
-      if (typeof meta?.playing === "boolean") {
-        $("btn-play").textContent = meta.playing ? "⏸" : "⏯";
-      }
-      try {
-        localStorage.setItem("bk2_last_media", JSON.stringify({
-          title: $("media-title").textContent,
-          artist: $("media-artist").textContent,
-          source: activeMediaSource,
-          playing: mediaPlaying,
-          progressPct: seekPct,
-          artwork: meta?.artwork || ""
-        }));
-      } catch {}
-    };
-
-    // Also support ?media={"title":"...","artist":"..."} query param
-    try {
-      const sp = new URLSearchParams(location.search);
-      const qMedia = sp.get("media");
-      if (qMedia) applyMediaMetadata(JSON.parse(qMedia));
-    } catch {}
-
-    // Broaden postMessage receiver so external same-frame/bridge senders work reliably
-    window.addEventListener("message", (ev) => {
-      const d = ev?.data;
-      if (!d || typeof d !== "object") return;
-      if (d.type === "BK2_MEDIA" || d.type === "MEDIA_UPDATE") {
-        applyMediaMetadata(d.payload || d);
-      } else if (d.title || d.artist) {
-        applyMediaMetadata(d);
-      }
-    });
-
     // Real Web Mercator Carto dark_all raster tiles on Canvas
     const TILE_SIZE = 256;
     const tileCache = new Map();
@@ -1066,6 +785,7 @@
       ctx.save();
       ctx.translate(cx, cy + bob);
 
+      // Headlight beams
       const beamGrad = ctx.createLinearGradient(0, -34, 0, -135);
       beamGrad.addColorStop(0, `rgba(147, 197, 253, ${0.34 * pulse})`);
       beamGrad.addColorStop(1, "rgba(147, 197, 253, 0)");
@@ -1078,22 +798,26 @@
       ctx.closePath();
       ctx.fill();
 
+      // Ground halo
       ctx.fillStyle = "rgba(59, 130, 246, 0.22)";
       ctx.beginPath();
       ctx.ellipse(0, 2, 26, 44, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Chassis
       ctx.fillStyle = "#e2e8f0";
       ctx.beginPath();
       ctx.roundRect(-17, -34, 34, 68, 11);
       ctx.fill();
 
+      // Tail light bar
       ctx.shadowColor = "#ef4444";
       ctx.shadowBlur = 10;
       ctx.fillStyle = "#ef4444";
       ctx.fillRect(-11, 29, 22, 4);
       ctx.shadowBlur = 0;
 
+      // Windshield & cabin
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
       ctx.roundRect(-12, -22, 24, 14, 4);
@@ -1126,6 +850,7 @@
           idx = Math.floor(routeSimProgress * (coords.length - 1));
           [centerLon, centerLat] = coords[idx];
         } else {
+          // Snap to closest point on active route from live GPS
           let bestIdx = 0;
           let bestDistSq = Infinity;
           for (let i = 0; i < coords.length; i++) {
@@ -1141,6 +866,7 @@
         }
       }
 
+      // Compute slippy-map zoom from zoomLevel (1.0 => z14 street view)
       const zFloat = Math.max(3, Math.min(18, 14 + Math.log2(Math.max(0.25, zoomLevel))));
       const z = Math.round(zFloat);
       const tileScale = Math.pow(2, zFloat - z);
@@ -1155,6 +881,7 @@
       const minTileY = Math.floor((centerWorld.y - (r.height / 2) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2) / tileScale) / TILE_SIZE);
 
+      // Subtle road-grid underlay so road context is always visible even while tiles load/cache
       ctx.save();
       ctx.strokeStyle = "rgba(59, 130, 246, 0.14)";
       ctx.lineWidth = 1.2;
@@ -1183,6 +910,7 @@
         }
       }
       if (!anyTileLoaded) {
+        // Fallback dark-mode arterial/highway road overlay while tiles stream or if offline
         ctx.strokeStyle = "rgba(59, 130, 246, 0.34)";
         ctx.lineWidth = 3.2;
         const block = TILE_SIZE * tileScale;
@@ -1277,14 +1005,17 @@
     }
     requestAnimationFrame(frame);
 
+    // Web Bluetooth OBD-II handler (wired in bindHudControls)
+
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v20)"))
+          .then(() => log("Service Worker active (bk2-hud-v21)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
 
+    // Safe re-bind guard for topbar, drawer, media, and map rail buttons
     (function bindHudControls() {
       const bind = (id, fn) => {
         const el = $(id);
@@ -1295,8 +1026,6 @@
         };
       };
       bind("btn-log", () => $("drawer")?.classList.toggle("open"));
-      bind("btn-prev", () => stepTrack(-1));
-      bind("btn-next", () => stepTrack(1));
       bind("btn-play", () => {
         const next = !mediaPlaying;
         mediaChannel?.postMessage({ cmd: next ? "play" : "pause" });
@@ -1340,6 +1069,7 @@
           return;
         }
         if (!navigator.bluetooth) {
+          // Fallback toggle for browsers/iframes without Web Bluetooth (e.g., iOS/embedded preview)
           const sim = !btn?.classList.contains("active");
           btn?.classList.toggle("active", sim);
           if (statusEl) statusEl.textContent = sim ? "OBD: SIM LINK" : "OBD: IDLE";
@@ -1378,6 +1108,8 @@
         }
       });
     })();
+
   </script>
 </body>
+
 </html>
