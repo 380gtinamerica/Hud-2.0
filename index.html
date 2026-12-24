@@ -651,6 +651,7 @@
       renderMediaCard();
     }
 
+    // Expose direct hooks for Android WebView / Glance companion / tests
     window.bk2UpdateMedia = applyExternalMediaPayload;
 
     let mediaBridgeTimer = null;
@@ -697,6 +698,7 @@
       if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data);
     });
 
+    // Browser-side MediaSession fallback (when running inside a media-capable wrapper/tab)
     if ("mediaSession" in navigator && navigator.mediaSession.metadata) {
       const md = navigator.mediaSession.metadata;
       applyExternalMediaPayload({
@@ -789,6 +791,7 @@
       applyOilWarmup(oilF || 0, gear);
     }
 
+    // Strict 0-to-start initialization before OBD connection
     updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
 
     // Demo 1st-4th gear pull
@@ -804,14 +807,14 @@
 
     // Navigation, Route-Following Physics & Offline Corridor Synthesizer
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
-    let zoomLevel = 1.35;
+    let zoomLevel = 1.72;
     let panOffsetPx = { x: 0, y: 0 };
-    let viewPitchDeg = 22;
-    let viewYawDeg = 0;
-    let gestureMode = "NONE";
+    let viewPitchDeg = 34;     // 0 = top-down 2D, up to 62 = tilted 3D HUD view
+    let viewYawDeg = 0;        // manual 1-finger yaw offset in degrees
+    let gestureMode = "NONE";  // NONE | TILT | PINCH
     let activePointers = new Map();
     let pinchStartDist = 0;
-    let pinchStartZoom = 1.35;
+    let pinchStartZoom = 1.72;
     let lastTapTs = 0;
     let lastTapX = 0;
     let lastTapY = 0;
@@ -821,7 +824,7 @@
     let showPoi = false;
     let activeRoute = null;
     let routeSimActive = false;
-    let routeDistanceM = 0;
+    let routeDistanceM = 0;       // continuous arc-length distance along route
     let routeTotalLenM = 0;
     let routeCumDistM = [];
     let routeHeadingDeg = 0;
@@ -837,6 +840,7 @@
       lastFixTs: 0
     };
 
+    // Wasatch Front arterial & interstate fallback geometry (Riverdale / I-15 / I-84 / US-89 / Washington Blvd)
     const OFFLINE_CORRIDORS = [
       { kind: "highway", name: "I-15", pts: [[41.45, -112.03], [41.27, -112.02], [41.18, -112.00], [41.07, -111.97], [40.76, -111.90]] },
       { kind: "highway", name: "I-84", pts: [[41.25, -112.09], [41.20, -112.02], [41.17, -111.96], [41.14, -111.83]] },
@@ -919,6 +923,7 @@
       return { lon, lat, heading, seg };
     }
 
+    // Deterministic HUD Mount & Watchdog Controller
     const hudMountState = {
       domReady: false,
       canvasSized: false,
@@ -957,6 +962,7 @@
           hudMountState.canvasSized = canvas.width >= 4 && canvas.height >= 4;
         }
       }
+      // Guarantee search/nav overlay buttons remain accessible above canvas
       if ($("btn-search")) $("btn-search").style.zIndex = "7";
       if ($("aa-sheet")) $("aa-sheet").style.zIndex = "12";
       if (reason !== "boot" && performance.now() - hudMountState.lastHealTs > 6000) {
@@ -965,6 +971,7 @@
       }
     }
 
+    // Restore last saved route on startup so offline driving immediately has a route
     (async () => {
       await openOfflineDB();
       hudMountState.dbReady = true;
@@ -994,6 +1001,7 @@
             liveGps.active = true;
             log(`Live GPS locked: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
           }
+          // Auto-reroute if off active route by >180m when online
           if (activeRoute && !routeSimActive && isOnline) {
             const coords = activeRoute.coords;
             let minDistM = Infinity;
@@ -1096,6 +1104,7 @@
         $("aa-eta").textContent = `${durationMin} min · ${distMiles} mi remaining`;
         if (!silent) log(`Route ready: ${destName} (${distMiles} mi)`);
       } catch (e) {
+        // Offline great-circle fallback route so car-following still works without OSRM
         const dMi = +haversineMiles(origin.lat, origin.lon, destLat, destLon).toFixed(1);
         const coords = [];
         for (let i = 0; i <= 24; i++) {
@@ -1235,6 +1244,7 @@
       tileCache.set(key, entry);
       trimTileCache();
 
+      // Check persistent IndexedDB first for instant offline rendering
       idbGetTileBlob(key).then((blob) => {
         if (blob && blob.size >= 300) {
           const objUrl = URL.createObjectURL(blob);
@@ -1247,6 +1257,7 @@
             entry.loading = false;
           };
           img.src = objUrl;
+          // Background refresh if online
           if (isOnline) fetchAndStoreTile(key, z, wx, y, entry);
         } else if (isOnline) {
           fetchAndStoreTile(key, z, wx, y, entry);
@@ -1258,6 +1269,7 @@
       return entry;
     }
 
+    // Pre-cache current corridor tiles into IndexedDB + Service Worker
     async function cacheCurrentArea() {
       const zooms = [13, 14, 15];
       let count = 0;
@@ -1310,11 +1322,12 @@
         return;
       }
 
+      // Double-tap zoom in/out toggle on touch/pointer
       const now = performance.now();
       const dt = now - lastTapTs;
       const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
       if (dt > 40 && dt < 320 && dist < 36) {
-        zoomLevel = zoomLevel < 1.8 ? Math.min(2.5, +(zoomLevel + 0.65).toFixed(2)) : 1.35;
+        zoomLevel = zoomLevel < 2.15 ? Math.min(2.6, +(zoomLevel + 0.45).toFixed(2)) : 1.72;
         panOffsetPx = { x: 0, y: 0 };
         log(`Double-tap zoom: ${zoomLevel.toFixed(2)}x`);
         lastTapTs = 0;
@@ -1346,6 +1359,7 @@
       if (!isDraggingMap || gestureMode !== "TILT") return;
       const dx = e.clientX - dragStart.x;
       const dy = e.clientY - dragStart.y;
+      // 1-finger touch/scroll adjusts 3D view pitch (vertical) and yaw (horizontal)
       viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - dy * 0.28).toFixed(1)));
       viewYawDeg = Math.round(((dragBase.yaw + dx * 0.45) % 360 + 360) % 360);
       $("btn-center")?.classList.remove("active");
@@ -1378,6 +1392,7 @@
         const delta = e.deltaY < 0 ? 0.15 : -0.15;
         zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + delta).toFixed(2)));
       } else {
+        // 1-finger trackpad/mouse scroll tilts 3D view angle; Shift+scroll rotates yaw
         if (e.shiftKey) {
           viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
         } else {
@@ -1389,54 +1404,59 @@
 
     function drawCoupe(cx, cy, headingDeg, now = 0, pitchDeg = 0) {
       const pulse = 0.82 + 0.18 * Math.sin(now * 0.006);
-      const bob = routeSimActive || demoOn ? Math.sin(now * 0.024) * 1.0 : 0;
-      const pitchFactor = Math.max(0.45, Math.cos((pitchDeg * Math.PI) / 180));
-      const lift3d = (pitchDeg / 62) * 10;
+      const bob = routeSimActive || demoOn ? Math.sin(now * 0.024) * 0.7 : 0;
+      const pitchFactor = Math.max(0.58, Math.cos((pitchDeg * Math.PI) / 180));
+      const lift3d = (pitchDeg / 62) * 7;
       ctx.save();
       ctx.translate(cx, cy + bob);
-      ctx.scale(1, pitchFactor);
+      ctx.scale(0.72, 0.72 * pitchFactor);
       ctx.rotate((headingDeg * Math.PI) / 180);
 
-      const beamGrad = ctx.createLinearGradient(0, -34, 0, -135);
+      // Headlight beams
+      const beamGrad = ctx.createLinearGradient(0, -34, 0, -125);
       beamGrad.addColorStop(0, `rgba(147, 197, 253, ${0.34 * pulse})`);
       beamGrad.addColorStop(1, "rgba(147, 197, 253, 0)");
       ctx.fillStyle = beamGrad;
       ctx.beginPath();
-      ctx.moveTo(-12, -34);
-      ctx.lineTo(-42, -135);
-      ctx.lineTo(42, -135);
-      ctx.lineTo(12, -34);
+      ctx.moveTo(-11, -34);
+      ctx.lineTo(-36, -125);
+      ctx.lineTo(36, -125);
+      ctx.lineTo(11, -34);
       ctx.closePath();
       ctx.fill();
 
+      // Ground halo
       ctx.fillStyle = "rgba(59, 130, 246, 0.24)";
       ctx.beginPath();
-      ctx.ellipse(0, 2, 26, 44, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 24, 40, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Chassis
       ctx.fillStyle = "#e2e8f0";
       ctx.beginPath();
-      ctx.roundRect(-17, -34, 34, 68, 11);
+      ctx.roundRect(-16, -32, 32, 64, 10);
       ctx.fill();
 
+      // Tail light bar
       ctx.shadowColor = "#ef4444";
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 8;
       ctx.fillStyle = "#ef4444";
-      ctx.fillRect(-11, 29, 22, 4);
+      ctx.fillRect(-10, 27, 20, 4);
       ctx.shadowBlur = 0;
 
+      // Windshield & cabin
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
-      ctx.roundRect(-12, -22, 24, 14, 4);
+      ctx.roundRect(-11, -21, 22, 13, 4);
       ctx.fill();
       ctx.fillStyle = "#1e293b";
       ctx.beginPath();
-      ctx.roundRect(-12, -7, 24, 28, 6);
+      ctx.roundRect(-11, -7, 22, 26, 6);
       ctx.fill();
       if (pitchDeg > 4) {
-        ctx.fillStyle = "rgba(147, 197, 253, 0.22)";
+        ctx.fillStyle = "rgba(147, 197, 253, 0.24)";
         ctx.beginPath();
-        ctx.roundRect(-10, -12 - lift3d * 0.45, 20, 24, 5);
+        ctx.roundRect(-9, -11 - lift3d * 0.4, 18, 22, 5);
         ctx.fill();
       }
       ctx.restore();
@@ -1464,10 +1484,10 @@
       ctx.fillRect(0, 0, r.width, r.height);
 
       const cx = r.width / 2;
-      const cy = r.height / 2 + 12;
+      const cy = r.height * 0.64;
       const pitchRad = (viewPitchDeg * Math.PI) / 180;
-      const pitchScaleY = Math.max(0.46, Math.cos(pitchRad));
-      const horizonShiftY = (viewPitchDeg / 62) * (r.height * 0.14);
+      const pitchScaleY = Math.max(0.44, Math.cos(pitchRad));
+      const horizonShiftY = -(viewPitchDeg / 62) * (r.height * 0.08);
 
       let centerLon = liveGps.lon;
       let centerLat = liveGps.lat;
@@ -1479,6 +1499,7 @@
         if (routeTotalLenM <= 1) prepareRouteArcLength(activeRoute);
 
         if (routeSimActive) {
+          // Smooth arc-length driving (~52 mph = 23.2 m/s) along active route
           routeDistanceM += 23.2 * dtSec;
           if (routeDistanceM >= routeTotalLenM) routeDistanceM = 0;
           const sampled = sampleRouteAtDistance(routeDistanceM);
@@ -1488,6 +1509,7 @@
           routeHeadingDeg = (routeHeadingDeg + delta * Math.min(1, dtSec * 8) + 360) % 360;
           carHeading = routeHeadingDeg;
         } else if (liveGps.active) {
+          // Map-match live GPS to nearest route segment & advance arc-length
           let bestDistM = Infinity;
           let bestIdx = 0;
           for (let i = 0; i < coords.length; i++) {
@@ -1523,13 +1545,17 @@
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
+      // Course-up 3D camera: rotate world by -carHeading so the car always looks UP into the map
       const pivotY = cy + horizonShiftY;
+      const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
+      const perspectiveWarp = viewPitchDeg > 1 ? (viewPitchDeg / 62) * 0.14 : 0;
       ctx.save();
       ctx.translate(cx, pivotY);
-      ctx.scale(1, pitchScaleY);
-      ctx.rotate((viewYawDeg * Math.PI) / 180);
+      ctx.rotate(courseYawRad);
+      ctx.transform(1, 0, -perspectiveWarp, pitchScaleY, 0, 0);
       ctx.translate(-cx, -pivotY);
 
+      // 1) Base offline vector grid + Wasatch Front corridors (prevents blank strips on partial/offline zoom)
       ctx.save();
       const block = TILE_SIZE * tileScale;
       const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
@@ -1570,6 +1596,7 @@
       });
       ctx.restore();
 
+      // 2) Parent-tile overzoom fallback (z-1 and z-2) so zooming never blanks out
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
           const dx = cx - panOffsetPx.x + (tx * TILE_SIZE - centerWorld.x) * tileScale;
@@ -1634,7 +1661,7 @@
         for (let gy = sy - block * 2; gy < r.height + block * 2; gy += block) {
           for (let gx = sx - block * 2; gx < r.width + block * 2; gx += block) {
             const hash = Math.abs(Math.sin(Math.round((gx - sx) / block) * 12.9898 + Math.round((gy - sy) / block) * 78.233)) % 1;
-            if (hash < 0.22) continue;
+            if (hash < 0.22) continue; // leave intersection/park gaps
             const pad = Math.max(12, block * 0.16);
             const bw = Math.max(16, block - pad * 2);
             const bh = Math.max(16, block - pad * 2);
@@ -1642,9 +1669,11 @@
             const by = gy + pad;
             const h = (14 + hash * 42) * pitchRatio * Math.min(1.35, Math.max(0.65, tileScale));
 
+            // Ground shadow
             ctx.fillStyle = "rgba(2, 6, 14, 0.42)";
             ctx.fillRect(bx + 4, by + 4, bw, bh);
 
+            // Front/side extruded wall
             const wallGrad = ctx.createLinearGradient(bx, by + bh - h, bx, by + bh);
             wallGrad.addColorStop(0, "rgba(30, 58, 110, 0.78)");
             wallGrad.addColorStop(1, "rgba(11, 22, 44, 0.90)");
@@ -1657,6 +1686,7 @@
             ctx.closePath();
             ctx.fill();
 
+            // Roof plane
             ctx.fillStyle = hash > 0.72 ? "rgba(59, 130, 246, 0.34)" : "rgba(23, 43, 78, 0.82)";
             ctx.strokeStyle = "rgba(147, 197, 253, 0.28)";
             ctx.lineWidth = 1;
@@ -1667,6 +1697,7 @@
         ctx.restore();
       }
 
+      // Active Route polyline + remaining highlight + destination pin
       if (coords) {
         const mapOx = cx - panOffsetPx.x;
         const mapOy = pivotY - panOffsetPx.y;
@@ -1740,9 +1771,18 @@
           ctx.fill();
         });
       }
-      ctx.restore();
+      ctx.restore(); // end 3D world transform
 
-      const adjustedCarHeading = ((carHeading - viewYawDeg) % 360 + 360) % 360;
+      if (viewPitchDeg > 4) {
+        const hGrad = ctx.createLinearGradient(0, 0, 0, r.height * 0.26);
+        hGrad.addColorStop(0, `rgba(6, 11, 20, ${Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2)})`);
+        hGrad.addColorStop(1, "rgba(6, 11, 20, 0)");
+        ctx.fillStyle = hGrad;
+        ctx.fillRect(0, 0, r.width, r.height * 0.26);
+      }
+
+      // Keep car pointing straight UP (0 deg) aligned with the course-up road ahead
+      const adjustedCarHeading = ((viewYawDeg) % 360 + 360) % 360;
       drawCoupe(cx + panOffsetPx.x, pivotY + panOffsetPx.y, adjustedCarHeading, now, viewPitchDeg);
 
       if (demoOn) {
@@ -1760,11 +1800,12 @@
     }
     requestAnimationFrame(frame);
 
+    // Service Worker registration
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v33)"))
+          .then(() => log("Service Worker active (bk2-hud-v35)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1772,7 +1813,7 @@
     // Read-Only OBD-II BLE Telemetry Translator & GATT Poller
     let obdPollTimer = null;
     let obdBusy = false;
-    let obdTranslatorMode = "AUTO";
+    let obdTranslatorMode = "AUTO"; // AUTO | ELM_ASCII | CAN_HEADER | PASSIVE_STREAM
     let obdRawSamplesLogged = 0;
     const obdState = { rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
 
@@ -1787,13 +1828,16 @@
 
     function normalizeHexStream(rawText, rawBytes) {
       let ascii = String(rawText || "");
+      // Strip common ELM prompts, NULs, carriage/line noise, and ISO-TP line indices ("0:", "1:")
       ascii = ascii.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f>]/g, " ");
+      // Extract hex byte pairs after CAN arbitration IDs (e.g. "7E8 03 41 0C 1A F8" or "18DAF110 03 41 0C")
       const lines = ascii.split(/\r|\n/).map((l) => l.trim()).filter(Boolean);
       const hexChunks = [];
       for (const line of lines) {
         if (/^(NO DATA|STOPPED|SEARCHING|ERROR|UNABLE|BUS INIT|\?)/i.test(line)) continue;
         const tokens = line.split(/[^0-9A-Fa-f]+/).filter((t) => /^[0-9A-Fa-f]{2}$/.test(t));
         if (tokens.length >= 2) {
+          // If first token looks like a 3-byte/4-byte CAN header fragment, keep pairs from 41xx onward
           const joined = tokens.join("").toUpperCase();
           const pIdx = joined.indexOf("41");
           if (pIdx !== -1) hexChunks.push(joined.slice(pIdx));
@@ -1801,6 +1845,7 @@
         }
       }
       if (hexChunks.length) return hexChunks.join("");
+      // Fallback: raw binary frame translation (if dongle sends non-ASCII bytes)
       if (rawBytes && rawBytes.length >= 3) {
         let hex = "";
         for (let i = 0; i < rawBytes.length; i++) {
@@ -1814,7 +1859,9 @@
     function parseTranslatedPid(rawText, pid, rawBytes) {
       const pidUpper = String(pid || "").toUpperCase();
       const clean = normalizeHexStream(rawText, rawBytes);
+      // Standard Mode 01 response: 41 <PID> <A> [B]
       let idx = clean.indexOf("41" + pidUpper);
+      // Tolerate single-nibble/header-shifted frames like 0341<PID> or 61<PID> on some clones
       if (idx === -1) idx = clean.indexOf("61" + pidUpper);
       if (idx === -1) return null;
       const bytes = [];
@@ -1874,6 +1921,7 @@
 
     async function discoverReadOnlyUart(server) {
       let txChar = null, rxChar = null, profileName = "CUSTOM-GATT";
+      // 1. Check known OBD/UART profiles first
       for (const p of OBD_KNOWN_PROFILES) {
         try {
           const svc = await server.getPrimaryService(p.svc);
@@ -1885,6 +1933,7 @@
           if (rxChar) { profileName = p.name; break; }
         } catch {}
       }
+      // 2. Auto-detect across ALL exposed GATT services (read-only telemetry discovery)
       if (!rxChar && server.getPrimaryServices) {
         try {
           const svcs = await server.getPrimaryServices();
@@ -1938,6 +1987,7 @@
           log(`RX sample: "${chunk.trim().slice(0, 32)}" [${hexPreview}]`);
         }
 
+        // Passive read-only telemetry translation if dongle streams without waiting for '>'
         if (parsePassiveTelemetryTokens(textBuf)) {
           passiveHits++;
           updateTelemetry(obdState);
@@ -1982,6 +2032,7 @@
         }, 650);
       });
 
+      // Safe read-only ELM/CAN init probe
       await sendCmd("ATZ", "\r");
       await sendCmd("ATE0", "\r");
       await sendCmd("ATL0", "\r");
@@ -1993,6 +2044,7 @@
         obdTranslatorMode = /7E[0-9A-F]|18DA/i.test(probe.text) ? "CAN_HEADER" : "ELM_ASCII";
         updateTelemetry(obdState);
       } else {
+        // Fallback: try CRLF & standard headers-off mode
         await sendCmd("ATH0", "\r\n");
         obdTranslatorMode = passiveHits > 0 ? "PASSIVE_STREAM" : "ELM_ASCII";
       }
@@ -2027,6 +2079,7 @@
       obdBusy = false;
     }
 
+    // Safe re-bind guard for topbar, drawer, media, and map rail buttons
     (function bindHudControls() {
       const bind = (id, fn) => {
         const el = $(id);
@@ -2059,18 +2112,19 @@
       bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
       bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
       bind("btn-center", () => {
-        zoomLevel = 1.35;
+        zoomLevel = 1.72;
         panOffsetPx = { x: 0, y: 0 };
-        viewPitchDeg = 22;
+        viewPitchDeg = 34;
         viewYawDeg = 0;
         routeSimActive = false;
         $("aa-sim-route").textContent = "Sim Drive";
         $("btn-center")?.classList.add("active");
         $("btn-3d")?.classList.toggle("active", viewPitchDeg > 1);
-        log("Map centered (3D 22°)");
+        log("Map centered (3D 34°, zoom 1.72x)");
       });
       bind("btn-3d", () => {
-        viewPitchDeg = viewPitchDeg > 1 ? 0 : 42;
+        viewPitchDeg = viewPitchDeg > 1 ? 0 : 46;
+        if (viewPitchDeg > 1) zoomLevel = Math.max(zoomLevel, 1.72);
         $("btn-3d")?.classList.toggle("active", viewPitchDeg > 1);
         log(`3D pitch: ${viewPitchDeg}°`);
       });
@@ -2139,6 +2193,7 @@
       hudMountState.controlsBound = true;
     })();
 
+    // Deterministic mount order & continuous self-check watchdog
     function runOrderedHudMount(stage = "init") {
       hudMountState.domReady = Boolean(document.body && canvas && $("hud-canvas"));
       updateNetBadge();
@@ -2146,6 +2201,7 @@
       if (!hudMountState.canvasSized) {
         requestAnimationFrame(() => ensureMapSurfaceReady("raf-retry"));
       }
+      // Keep visible tiles refreshed around current center without clobbering cached/offline layers
       const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
       const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
       const tx0 = Math.floor(center.x / TILE_SIZE);
@@ -2181,6 +2237,7 @@
           requestAnimationFrame(frame);
         }
       }
+      // Periodically verify center tile slot exists in memory/IDB
       const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
       const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
       const tx = Math.floor(center.x / TILE_SIZE);
