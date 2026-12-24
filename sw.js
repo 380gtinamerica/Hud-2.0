@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bk2-hud-v40';
+const CACHE_NAME = 'bk2-hud-v41';
 const CORE_ASSETS = [
   './',
   './index.html',
