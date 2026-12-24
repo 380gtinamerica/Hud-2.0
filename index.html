@@ -777,8 +777,8 @@
     let viewPitchDeg = 34;
     let viewYawDeg = 0;
     let showBuildings3D = true;
-    let gestureMode = "NONE";      // NONE | AXIS_LOCK_X | AXIS_LOCK_Y | PINCH
-    let lockedAxis = null;         // null | 'x' | 'y'
+    let gestureMode = "NONE";
+    let lockedAxis = null;
     const AXIS_LOCK_PX = 10;
     let activePointers = new Map();
     let pinchStartDist = 0;
@@ -1229,17 +1229,17 @@
         if (Math.hypot(totalDx, totalDy) < AXIS_LOCK_PX) return;
         lockedAxis = Math.abs(totalDx) >= Math.abs(totalDy) ? "x" : "y";
         gestureMode = lockedAxis === "x" ? "AXIS_LOCK_X" : "AXIS_LOCK_Y";
-        // Re-anchor at lock threshold so there is no jump
         dragStart = { x: e.clientX, y: e.clientY };
-        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
+        panOffsetPx = { x: 0, y: 0 };
         $("btn-center")?.classList.remove("active");
       }
 
       if (lockedAxis === "x") {
-        // Left/Right = rotation ONLY
+        // Left/Right = rotation ONLY around the upright HUD car
         viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
       } else {
-        // Up/Down = pitch angle ONLY
+        // Up/Down = pitch angle ONLY along camera forward axis
         viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - (e.clientY - dragStart.y) * 0.28).toFixed(1)));
         $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
       }
@@ -1256,7 +1256,7 @@
         const rem = Array.from(activePointers.values())[0];
         lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
         dragStart = { x: rem.x, y: rem.y };
-        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
       } else {
         isDraggingMap = false; lockedAxis = null; gestureMode = "NONE";
       }
@@ -1267,6 +1267,7 @@
 
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
+      panOffsetPx = { x: 0, y: 0 };
       if (e.ctrlKey || e.metaKey) {
         zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
       } else if (e.shiftKey) {
@@ -1368,27 +1369,27 @@
       const tileScale = Math.pow(2, zFloat - z);
 
       const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
-      const centerWorld = { x: baseWorld.x - panOffsetPx.x / tileScale, y: baseWorld.y - panOffsetPx.y / tileScale };
+      const centerWorld = { x: baseWorld.x, y: baseWorld.y };
       const overdrawPx = 192;
       const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
+      // Compass-aware 3D camera: foreshorten forward/back pitch first, then rotate world around compass heading
       const pivotY = cy + horizonShiftY;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
-      const perspectiveWarp = viewPitchDeg > 1 ? (viewPitchDeg / 62) * 0.14 : 0;
       ctx.save();
       ctx.translate(cx, pivotY);
+      ctx.scale(1, pitchScaleY);
       ctx.rotate(courseYawRad);
-      ctx.transform(1, 0, -perspectiveWarp, pitchScaleY, 0, 0);
       ctx.translate(-cx, -pivotY);
 
-      // 1) Subtle corridor grid lines (no solid black grid slabs)
+      // 1) Subtle corridor grid lines
       ctx.save();
       const block = TILE_SIZE * tileScale;
-      const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
-      const sy = ((pivotY - panOffsetPx.y - (centerWorld.y * tileScale) % block) % block + block) % block;
+      const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
+      const sy = ((pivotY - (centerWorld.y * tileScale) % block) % block + block) % block;
       ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
       ctx.lineWidth = 1.2;
       for (let x = sx; x < r.width; x += block / 2) { ctx.beginPath(); ctx.moveTo(x, -r.height); ctx.lineTo(x, r.height * 2); ctx.stroke(); }
@@ -1399,8 +1400,8 @@
         ctx.beginPath();
         cor.pts.forEach(([lat, lon], i) => {
           const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx - panOffsetPx.x + (wp.x - centerWorld.x) * tileScale;
-          const py = pivotY - panOffsetPx.y + (wp.y - centerWorld.y) * tileScale;
+          const px = cx + (wp.x - centerWorld.x) * tileScale;
+          const py = pivotY + (wp.y - centerWorld.y) * tileScale;
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         });
         ctx.stroke();
@@ -1410,8 +1411,8 @@
       // 2) Cartographic tiles + overzoom fallback
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
-          const dx = cx - panOffsetPx.x + (tx * TILE_SIZE - centerWorld.x) * tileScale;
-          const dy = pivotY - panOffsetPx.y + (ty * TILE_SIZE - centerWorld.y) * tileScale;
+          const dx = cx + (tx * TILE_SIZE - centerWorld.x) * tileScale;
+          const dy = pivotY + (ty * TILE_SIZE - centerWorld.y) * tileScale;
           const dw = TILE_SIZE * tileScale + 0.6, dh = TILE_SIZE * tileScale + 0.6;
           const entry = getCartoTile(z, tx, ty);
           let drew = false;
@@ -1434,12 +1435,12 @@
         }
       }
 
-      // 3) Sanitized 3D building massing (gated by zoom & pitch, translucent so no black grid boxes)
+      // 3) Sanitized 3D building massing
       if (showBuildings3D && viewPitchDeg > 8 && zoomLevel >= 1.35) {
         const pitchRatio = Math.min(1, (viewPitchDeg - 8) / 52);
         const block = TILE_SIZE * tileScale;
-        const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
-        const sy = ((pivotY - panOffsetPx.y - (centerWorld.y * tileScale) % block) % block + block) % block;
+        const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
+        const sy = ((pivotY - (centerWorld.y * tileScale) % block) % block + block) % block;
         ctx.save();
         for (let gy = sy - block; gy < r.height + block; gy += block) {
           for (let gx = sx - block; gx < r.width + block; gx += block) {
@@ -1461,13 +1462,12 @@
 
       // 4) Route polyline + destination pin
       if (coords) {
-        const mapOx = cx - panOffsetPx.x, mapOy = pivotY - panOffsetPx.y;
         ctx.save();
         ctx.strokeStyle = "rgba(59, 130, 246, 0.45)"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round";
         ctx.beginPath();
         coords.forEach(([lon, lat], i) => {
           const wp = lonLatToWorldPx(lon, lat, z);
-          const px = mapOx + (wp.x - centerWorld.x) * tileScale, py = mapOy + (wp.y - centerWorld.y) * tileScale;
+          const px = cx + (wp.x - centerWorld.x) * tileScale, py = pivotY + (wp.y - centerWorld.y) * tileScale;
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         });
         ctx.stroke();
@@ -1478,7 +1478,7 @@
           if ((routeCumDistM[i] || 0) < routeDistanceM) continue;
           const [lon, lat] = coords[i];
           const wp = lonLatToWorldPx(lon, lat, z);
-          const px = mapOx + (wp.x - centerWorld.x) * tileScale, py = mapOy + (wp.y - centerWorld.y) * tileScale;
+          const px = cx + (wp.x - centerWorld.x) * tileScale, py = pivotY + (wp.y - centerWorld.y) * tileScale;
           if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
         }
         ctx.stroke();
@@ -1486,7 +1486,7 @@
         const [destLon, destLat] = coords[coords.length - 1];
         const destWp = lonLatToWorldPx(destLon, destLat, z);
         ctx.fillStyle = "#f59e0b"; ctx.beginPath();
-        ctx.arc(mapOx + (destWp.x - centerWorld.x) * tileScale, mapOy + (destWp.y - centerWorld.y) * tileScale, 8, 0, Math.PI * 2);
+        ctx.arc(cx + (destWp.x - centerWorld.x) * tileScale, pivotY + (destWp.y - centerWorld.y) * tileScale, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
@@ -1512,12 +1512,12 @@
       }
 
       if (showPoi && poiMarkers.length) {
-        const mapOx = cx - panOffsetPx.x, mapOy = pivotY - panOffsetPx.y;
         ctx.fillStyle = "#f59e0b";
         poiMarkers.forEach((p) => {
           const wp = lonLatToWorldPx(p.lon, p.lat, z);
+          const px = cx + (wp.x - centerWorld.x) * tileScale, py = pivotY + (wp.y - centerWorld.y) * tileScale;
           ctx.beginPath();
-          ctx.arc(mapOx + (wp.x - centerWorld.x) * tileScale, mapOy + (wp.y - centerWorld.y) * tileScale, 6, 0, Math.PI * 2);
+          ctx.arc(px, py, 6, 0, Math.PI * 2);
           ctx.fill();
         });
       }
@@ -1530,7 +1530,8 @@
         ctx.fillStyle = hGrad; ctx.fillRect(0, 0, r.width, r.height * 0.26);
       }
 
-      drawCoupe(cx + panOffsetPx.x, pivotY + panOffsetPx.y, ((viewYawDeg) % 360 + 360) % 360, now, viewPitchDeg);
+      // Car stays locked upright (0 deg) at the HUD pivot while the map rotates/pitches around it
+      drawCoupe(cx, pivotY, 0, now, viewPitchDeg);
 
       if (demoOn) {
         const elapsed = ((now - demoStart) / 1000) % 9.8;
@@ -1549,7 +1550,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v36)"))
+          .then(() => log("Service Worker active (bk2-hud-v37)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1795,7 +1796,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v36",
+      version: "v37",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
