@@ -1,100 +1,69 @@
-const APP_CACHE = "bk2-hud-v35";
-const TILE_CACHE = "bk2-map-tiles-v1";
-
-const APP_ASSETS = [
-  "./",
-  "./index.html",
-  "./manifest.json",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./icon-512-maskable.png"
+const CACHE_NAME = 'bk2-hud-2.1-rc2';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './sw.js'
 ];
 
-self.addEventListener("install", (event) => {
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(APP_CACHE).then((cache) =>
-      Promise.allSettled(APP_ASSETS.map((a) => cache.add(a).catch(() => null)))
-    ).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener("activate", (event) => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((k) => k !== APP_CACHE && k !== TILE_CACHE).map((k) => caches.delete(k))
-      )
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys
+          .filter((key) => key.startsWith('bk2-hud-') && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
   );
 });
 
-function isCartoTile(url) {
-  return (
-    (url.hostname.endsWith("basemaps.cartocdn.com") || url.hostname.endsWith("tile.openstreetmap.org")) &&
-    /\/\d+\/\d+\/\d+(?:@2x)?\.png$/i.test(url.pathname)
-  );
-}
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
 
-self.addEventListener("fetch", (event) => {
-  const { request } = event;
-  if (request.method !== "GET") return;
-  const url = new URL(request.url);
+  const url = new URL(req.url);
+  const isSameOrigin = url.origin === self.location.origin;
 
-  if (isCartoTile(url)) {
+  // Never cache map tiles/API responses or cross-origin telemetry
+  if (!isSameOrigin || /\/(tiles|vector|style|api)\b/i.test(url.pathname)) {
+    return;
+  }
+
+  // Network-first for HTML and SW script so patches don't get stuck
+  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/sw.js')) {
     event.respondWith(
-      caches.open(TILE_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
-        if (cached) {
-          fetch(request).then((res) => {
-            if (res && (res.ok || res.type === "opaque")) cache.put(request, res.clone());
-          }).catch(() => {});
-          return cached;
-        }
-        try {
-          const res = await fetch(request);
-          if (res && (res.ok || res.type === "opaque")) cache.put(request, res.clone());
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           return res;
-        } catch {
-          return new Response("", { status: 503, statusText: "Offline tile miss" });
-        }
-      })
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
     );
     return;
   }
 
-  if (url.origin === self.location.origin) {
-    const isDocOrManifest =
-      request.mode === "navigate" ||
-      url.pathname.endsWith("/") ||
-      url.pathname.endsWith("/index.html") ||
-      url.pathname.endsWith("/manifest.json");
-
-    if (isDocOrManifest) {
-      event.respondWith(
-        fetch(request)
-          .then((res) => {
-            if (res && res.ok) {
-              const copy = res.clone();
-              caches.open(APP_CACHE).then((c) => c.put(request, copy));
-            }
-            return res;
-          })
-          .catch(async () => (await caches.match(request)) || caches.match("./index.html"))
-      );
-      return;
-    }
-
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) return cached;
-        return fetch(request).then((res) => {
+  // Stale-while-revalidate for static same-origin assets
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req)
+        .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(APP_CACHE).then((c) => c.put(request, copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }
           return res;
-        });
-      })
-    );
-  }
+        })
+        .catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
 });
