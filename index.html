@@ -1372,7 +1372,7 @@
       const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
       const centerWorld = { x: baseWorld.x, y: baseWorld.y };
 
-      // v42: Cockpit-hood perspective — rotated ground basis for 360° tilt, screen-locked hood horizon
+      // v43: Cockpit-hood perspective + subdivided affine triangle mesh
       const viewYawRad = (viewYawDeg * Math.PI) / 180;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
       const cosYaw = Math.cos(courseYawRad);
@@ -1447,44 +1447,84 @@
       });
       ctx.restore();
 
-      // 2) Cartographic tiles projected as 4-corner quads in 360° tilt
+      // 2) Cartographic tiles warped via subdivided affine triangle mesh
       const overdrawPx = 220;
       const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
-      function drawProjectedQuad(img, sx, sy, sw, sh, q0, q1, q2, q3) {
+      function drawAffineTriangle(img, sx, sy, sw, sh, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
+        const denom = u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1);
+        if (Math.abs(denom) < 1e-6) return;
+
+        const a = (x0 * (v1 - v2) + x1 * (v2 - v0) + x2 * (v0 - v1)) / denom;
+        const b = (y0 * (v1 - v2) + y1 * (v2 - v0) + y2 * (v0 - v1)) / denom;
+        const c = (x0 * (u2 - u1) + x1 * (u0 - u2) + x2 * (u1 - u0)) / denom;
+        const d = (y0 * (u2 - u1) + y1 * (u0 - u2) + y2 * (u1 - u0)) / denom;
+        const e = (x0 * (u1 * v2 - u2 * v1) + x1 * (u2 * v0 - u0 * v2) + x2 * (u0 * v1 - u1 * v0)) / denom;
+        const f = (y0 * (u1 * v2 - u2 * v1) + y1 * (u2 * v0 - u0 * v2) + y2 * (u0 * v1 - u1 * v0)) / denom;
+
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.lineTo(q2.x, q2.y); ctx.lineTo(q3.x, q3.y);
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
         ctx.closePath();
         ctx.clip();
-        const minX = Math.min(q0.x, q1.x, q2.x, q3.x);
-        const maxX = Math.max(q0.x, q1.x, q2.x, q3.x);
-        const minY = Math.min(q0.y, q1.y, q2.y, q3.y);
-        const maxY = Math.max(q0.y, q1.y, q2.y, q3.y);
-        const boxW = Math.max(1, maxX - minX);
-        const boxH = Math.max(1, maxY - minY);
-        const angle = Math.atan2(q1.y - q0.y, q1.x - q0.x);
-        ctx.translate((minX + maxX) * 0.5, (minY + maxY) * 0.5);
-        ctx.rotate(angle);
-        ctx.drawImage(img, sx, sy, sw, sh, -boxW * 0.56, -boxH * 0.56, boxW * 1.12, boxH * 1.12);
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = "rgba(7, 16, 31, 0.35)";
+        ctx.stroke();
+
+        ctx.transform(a, b, c, d, e, f);
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
         ctx.restore();
       }
 
+      function drawProjectedTileMesh(img, sx, sy, sw, sh, tx, ty, gridN = 3) {
+        const x0 = tx * TILE_SIZE;
+        const y0 = ty * TILE_SIZE;
+        const verts = Array.from({ length: gridN + 1 }, (_, gy) =>
+          Array.from({ length: gridN + 1 }, (__, gx) => {
+            const fx = gx / gridN;
+            const fy = gy / gridN;
+            return {
+              u: fx * sw,
+              v: fy * sh,
+              pt: projectGroundPoint(x0 + fx * TILE_SIZE, y0 + fy * TILE_SIZE)
+            };
+          })
+        );
+
+        for (let gy = 0; gy < gridN; gy++) {
+          for (let gx = 0; gx < gridN; gx++) {
+            const a = verts[gy][gx];
+            const b = verts[gy][gx + 1];
+            const c = verts[gy + 1][gx + 1];
+            const d = verts[gy + 1][gx];
+
+            drawAffineTriangle(
+              img, sx, sy, sw, sh,
+              a.u, a.v, b.u, b.v, c.u, c.v,
+              a.pt.x, a.pt.y, b.pt.x, b.pt.y, c.pt.x, c.pt.y
+            );
+            drawAffineTriangle(
+              img, sx, sy, sw, sh,
+              a.u, a.v, c.u, c.v, d.u, d.v,
+              a.pt.x, a.pt.y, c.pt.x, c.pt.y, d.pt.x, d.pt.y
+            );
+          }
+        }
+      }
+
+      const meshGridN = viewPitchDeg > 20 ? 3 : 2;
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
-          const x0 = tx * TILE_SIZE, y0 = ty * TILE_SIZE;
-          const x1 = x0 + TILE_SIZE, y1 = y0 + TILE_SIZE;
-          const q0 = projectGroundPoint(x0, y0);
-          const q1 = projectGroundPoint(x1, y0);
-          const q2 = projectGroundPoint(x1, y1);
-          const q3 = projectGroundPoint(x0, y1);
           const entry = getCartoTile(z, tx, ty);
           let drew = false;
           if (entry && entry.loaded && entry.img) {
-            drawProjectedQuad(entry.img, 0, 0, TILE_SIZE, TILE_SIZE, q0, q1, q2, q3);
+            drawProjectedTileMesh(entry.img, 0, 0, TILE_SIZE, TILE_SIZE, tx, ty, meshGridN);
             drew = true;
           }
           if (!drew) {
@@ -1498,7 +1538,7 @@
                 const subSpan = TILE_SIZE / factor;
                 const sx = (((tx % factor) + factor) % factor) * subSpan;
                 const sy = (((ty % factor) + factor) % factor) * subSpan;
-                drawProjectedQuad(pEntry.img, sx, sy, subSpan, subSpan, q0, q1, q2, q3);
+                drawProjectedTileMesh(pEntry.img, sx, sy, subSpan, subSpan, tx, ty, meshGridN);
                 break;
               }
             }
@@ -1595,7 +1635,7 @@
         });
       }
 
-      // v42: Cockpit-hood horizon fog stays anchored to screen top
+      // Cockpit-hood horizon fog stays anchored to screen top
       if (viewPitchDeg > 4) {
         const horizonAlpha = Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2);
         const hGrad = ctx.createLinearGradient(0, 0, 0, Math.max(40, pivotY * 0.62));
@@ -1625,7 +1665,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v42)"))
+          .then(() => log("Service Worker active (bk2-hud-v43)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1871,7 +1911,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v42",
+      version: "v43",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
