@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bk2-hud-v36';
+const CACHE_NAME = 'bk2-hud-v37';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -34,7 +34,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const isSameOrigin = url.origin === self.location.origin;
 
-  // Never cache map tiles, routing APIs, or cross-origin media/telemetry
   if (!isSameOrigin || /\/(tiles|vector|style|api|route)\b/i.test(url.pathname)) {
     return;
   }
