@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060b14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>BK2 Genesis Coupe 380GT HUD</title>
+  <style>
+    :root {
+      --bg: #060b14;
+      --panel: #0c1526;
+      --panel-2: #101d34;
+      --border: rgba(77, 163, 255, 0.24);
+      --cobalt: #3b82f6;
+      --ice: #93c5fd;
+      --amber: #f59e0b;
+      --eco: #22c55e;
+      --warn: #f97316;
+      --danger: #ef4444;
+      --text: #e6f0ff;
+      --muted: #8fa6c9;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100vw; height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    .hud-shell {
+      display: grid;
+      grid-template-rows: 44px 1fr;
+      width: 100vw; height: 100dvh;
+      padding: 6px;
+      gap: 6px;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; font-size: 0.88rem; }
+    .badge { padding: 2px 8px; border-radius: 6px; background: rgba(59,130,246,0.18); border: 1px solid rgba(147,197,253,0.35); color: var(--ice); }
+    .clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.98rem; color: var(--ice); font-weight: 600; }
+    .top-actions { display: flex; gap: 6px; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 9px; font-size: 0.74rem; font-weight: 700; cursor: pointer;
+    }
+    .btn.active { border-color: var(--cobalt); box-shadow: 0 0 10px rgba(59,130,246,0.45); color: var(--ice); }
+
+    /* Locked 3-column landscape geometry */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 23% 1fr 24%;
+      grid-template-areas: "left map right";
+      gap: 6px;
+      min-height: 0; height: 100%;
+    }
+    .col-left  { grid-area: left;  display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+    .map-wrap  { grid-area: map;   position: relative; background: #07101f; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; height: 100%; }
+    .col-right { grid-area: right; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 10px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0;
+    }
+    .label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .val { font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    .unit { font-size: 0.74rem; color: var(--muted); margin-left: 4px; }
+    .bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .bar > i { display: block; height: 100%; width: 0%; background: var(--cobalt); transition: width 120ms linear, background 150ms ease; }
+
+    /* Dynamic RPM & TPS states */
+    .state-eco { border-color: rgba(34,197,94,0.78); box-shadow: inset 0 0 14px rgba(34,197,94,0.16); }
+    .state-eco .val { color: var(--eco); }
+    .state-eco .bar > i { background: var(--eco); }
+
+    .state-warn { border-color: rgba(249,115,22,0.85); box-shadow: inset 0 0 16px rgba(249,115,22,0.20); }
+    .state-warn .val { color: var(--warn); }
+    .state-warn .bar > i { background: var(--warn); }
+
+    .state-danger { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 18px rgba(239,68,68,0.26); }
+    .state-danger .val { color: var(--danger); }
+    .state-danger .bar > i { background: var(--danger); }
+
+    /* Left Column */
+    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .media-btn { padding: 7px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 0.76rem; cursor: pointer; }
+    .media-btn.yt.on { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.45); }
+    .media-btn.sp.on { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.45); }
+
+    .temp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+    .temp-box { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 7px; padding: 6px 8px; }
+    .t-val { font-size: 1.25rem; font-weight: 800; color: var(--ice); font-variant-numeric: tabular-nums; }
+    .warmup-banner {
+      margin-top: 7px; padding: 5px 8px; border-radius: 6px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fbbf24; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .warmup-banner.ready {
+      background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.45); color: #4ade80;
+    }
+
+    .batt-card .val.batt-fault { color: var(--danger); }
+    .batt-card.batt-fault { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 16px rgba(239,68,68,0.24); }
+    .batt-card .val.batt-ok { color: var(--eco); }
+
+    /* Center Map (Android Auto style) */
+    canvas#hud-canvas { width: 100%; height: 100%; display: block; }
+    .aa-top-banner {
+      position: absolute; left: 10px; top: 10px; max-width: calc(100% - 76px);
+      background: rgba(6, 11, 20, 0.92); border: 1px solid rgba(59,130,246,0.45);
+      border-radius: 10px; padding: 7px 12px; z-index: 6; display: none; gap: 10px; align-items: center;
+      backdrop-filter: blur(8px);
+    }
+    .aa-top-banner.active { display: flex; }
+    .aa-maneuver { font-size: 1.15rem; font-weight: 900; color: var(--amber); font-variant-numeric: tabular-nums; }
+    .aa-street { font-size: 0.84rem; font-weight: 700; color: var(--text); }
+    .aa-eta { font-size: 0.7rem; color: var(--ice); }
+
+    .map-rail {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 5px; z-index: 6;
+    }
+    .map-btn {
+      width: 46px; height: 34px; border-radius: 8px;
+      background: rgba(6, 11, 20, 0.90); color: var(--text);
+      border: 1px solid var(--border); font-size: 0.66rem; font-weight: 800;
+      letter-spacing: 0.04em; cursor: pointer; backdrop-filter: blur(6px);
+    }
+    .map-btn.active { border-color: var(--cobalt); color: var(--ice); box-shadow: 0 0 10px rgba(59,130,246,0.45); }
+
+    #speed-overlay {
+      position: absolute; left: 10px; bottom: 10px; z-index: 6;
+      display: flex; align-items: flex-end; gap: 8px;
+      background: rgba(6, 11, 20, 0.90); border: 1px solid var(--border);
+      border-radius: 10px; padding: 7px 12px; backdrop-filter: blur(6px);
+    }
+    #speed-val { font-size: 2.15rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+    .speed-limit {
+      width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #111;
+      border: 3px solid #dc2626; display: grid; place-items: center; font-weight: 900; font-size: 0.85rem;
+    }
+
+    /* Android Auto Search & Route Sheet */
+    .aa-search-sheet {
+      position: absolute; left: 10px; right: 64px; bottom: 10px; z-index: 12;
+      background: rgba(12, 21, 38, 0.97); border: 1px solid rgba(59,130,246,0.5);
+      border-radius: 12px; padding: 10px; display: none; flex-direction: column; gap: 8px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.75); backdrop-filter: blur(10px);
+    }
+    .aa-search-sheet.open { display: flex; }
+    .aa-search-row { display: flex; gap: 6px; }
+    .aa-search-row input {
+      flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #060b14; color: var(--text); font-size: 0.86rem; user-select: text;
+    }
+    .aa-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+    .aa-chip {
+      padding: 4px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 700;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--ice); cursor: pointer;
+    }
+    .aa-results {
+      max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+    }
+    .aa-result {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 9px; border-radius: 8px; background: #07101f; border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer; text-align: left; color: var(--text);
+    }
+    .aa-result:hover { border-color: var(--cobalt); }
+    .aa-result-title { font-size: 0.8rem; font-weight: 700; }
+    .aa-result-sub { font-size: 0.68rem; color: var(--muted); }
+    .aa-route-bar {
+      display: none; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; background: rgba(59,130,246,0.16);
+      border: 1px solid rgba(147,197,253,0.35); font-size: 0.76rem;
+    }
+    .aa-route-bar.active { display: flex; }
+
+    /* Drawer */
+    .drawer {
+      position: fixed; top: 56px; right: 12px; width: 320px; max-height: calc(100dvh - 68px);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 40;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+    }
+    .drawer.open { display: flex; }
+    .log-box {
+      flex: 1; min-height: 140px; overflow-y: auto; background: #050912;
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 8px;
+      font-family: ui-monospace, monospace; font-size: 0.72rem; color: var(--ice);
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">BK2 Genesis Coupe 380GT</span>
+        <span id="ble-status" class="label">OBD: IDLE</span>
+      </div>
+      <div id="live-clock" class="clock">--:--:--</div>
+      <div class="top-actions">
+        <button id="btn-ble" class="btn">OBD BLE</button>
+        <button id="btn-log" class="btn">LOG</button>
+      </div>
+    </header>
+
+    <main class="grid-3">
+      <!-- LEFT COLUMN: Media, Coolant/Oil Temp, Battery Voltage -->
+      <section class="col-left">
+        <div class="card">
+          <div class="label">Media Source</div>
+          <div class="media-btns">
+            <button id="btn-yt" class="media-btn yt" type="button">YouTube</button>
+            <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
+          </div>
+        </div>
+
+        <div class="card" style="flex:1">
+          <div class="label">Coolant / Oil Temp</div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">Coolant</div>
+              <div id="coolant-val" class="t-val">--°F</div>
+            </div>
+            <div class="temp-box">
+              <div class="label">Oil Temp</div>
+              <div id="oil-val" class="t-val">--°F</div>
+            </div>
+          </div>
+          <div id="oil-warmup" class="warmup-banner">
+            <span id="oil-warmup-text">OIL WARM-UP WARNING</span>
+            <span id="oil-gear-tag">GEAR --</span>
+          </div>
+        </div>
+
+        <div id="batt-card" class="card batt-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="label">Battery Voltage</span>
+            <span id="batt-status" class="label">12V BUS</span>
+          </div>
+          <div><span id="batt-val" class="val batt-ok">14.1</span><span class="unit">V</span></div>
+        </div>
+      </section>
+
+      <!-- CENTER MAP: Android Auto-style Navigation + Search + Route + Controls -->
+      <section class="map-wrap">
+        <canvas id="hud-canvas"></canvas>
+
+        <div id="aa-banner" class="aa-top-banner">
+          <div id="aa-maneuver" class="aa-maneuver">↗</div>
+          <div>
+            <div id="aa-street" class="aa-street">Route Ready</div>
+            <div id="aa-eta" class="aa-eta">-- min · -- mi</div>
+          </div>
+        </div>
+
+        <div class="map-rail" aria-label="Map Controls">
+          <button id="btn-nav" class="map-btn" type="button">NAV</button>
+          <button id="btn-search" class="map-btn" type="button">SRCH</button>
+          <button id="btn-zoom-in" class="map-btn" type="button">Z+</button>
+          <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
+          <button id="btn-center" class="map-btn active" type="button">CTR</button>
+          <button id="btn-poi" class="map-btn" type="button">POI</button>
+        </div>
+
+        <div id="aa-sheet" class="aa-search-sheet">
+          <div class="aa-search-row">
+            <input id="aa-input" type="text" placeholder="Search places, addresses, or gas/coffee..." autocomplete="off" />
+            <button id="aa-search-go" class="btn active" type="button">Search</button>
+            <button id="aa-close" class="btn" type="button">✕</button>
+          </div>
+          <div class="aa-chips">
+            <button class="aa-chip" data-q="Gas station near Riverdale UT" type="button">Gas</button>
+            <button class="aa-chip" data-q="Coffee near Riverdale UT" type="button">Coffee</button>
+            <button class="aa-chip" data-q="Auto parts near Ogden UT" type="button">Auto Parts</button>
+            <button class="aa-chip" data-q="Salt Lake City UT" type="button">SLC</button>
+          </div>
+          <div id="aa-route-bar" class="aa-route-bar">
+            <span id="aa-route-summary">No active route</span>
+            <div style="display:flex; gap:6px;">
+              <button id="aa-sim-route" class="btn active" type="button">Sim Drive</button>
+              <button id="aa-clear-route" class="btn" type="button">Clear</button>
+            </div>
+          </div>
+          <div id="aa-results" class="aa-results"></div>
+        </div>
+
+        <div id="speed-overlay">
+          <div>
+            <span id="speed-val">0</span><span class="unit">MPH</span>
+          </div>
+          <div id="speed-limit" class="speed-limit">65</div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Engine RPM, TPS, IAT/Ambient Temp -->
+      <section class="col-right">
+        <div id="rpm-card" class="card" style="flex:1">
+          <div class="label">Engine RPM</div>
+          <div><span id="rpm-val" class="val">0</span><span class="unit">RPM</span></div>
+          <div class="bar"><i id="rpm-bar"></i></div>
+        </div>
+
+        <div id="tps-card" class="card" style="flex:1">
+          <div class="label">Throttle Position</div>
+          <div><span id="tps-val" class="val">0</span><span class="unit">%</span></div>
+          <div class="bar"><i id="tps-bar"></i></div>
+        </div>
+
+        <div class="card" style="flex:1">
+          <div class="label">IAT / Ambient Temp</div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">IAT</div>
+              <div id="iat-val" class="t-val">--°F</div>
+            </div>
+            <div class="temp-box">
+              <div class="label">Ambient</div>
+              <div id="ambient-val" class="t-val">--°F</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <aside id="drawer" class="drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>HUD Diagnostic Log</strong>
+      <button id="btn-demo" class="btn">DEMO: OFF</button>
+    </div>
+    <div id="log-box" class="log-box"></div>
+  </aside>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const logBox = $("log-box");
+    function log(msg) {
+      const ts = new Date().toTimeString().slice(0, 8);
+      logBox.innerHTML += `<div>[${ts}] ${msg}</div>`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // Live clock
+    function tickClock() {
+      $("live-clock").textContent = new Date().toLocaleTimeString([], { hour12: true });
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    // Drawer
+    $("btn-log").onclick = () => $("drawer").classList.toggle("open");
+
+    // Media buttons
+    $("btn-yt").onclick = () => {
+      $("btn-yt").classList.toggle("on");
+      $("btn-sp").classList.remove("on");
+      log("Media: YouTube Music");
+      window.open("https://music.youtube.com", "_blank", "noopener");
+    };
+    $("btn-sp").onclick = () => {
+      $("btn-sp").classList.toggle("on");
+      $("btn-yt").classList.remove("on");
+      log("Media: Spotify");
+      window.open("https://open.spotify.com", "_blank", "noopener");
+    };
+
+    // RPM: Eco 2100-2500 (green), Warn 3600-4999 (orange), Danger >= 5000 (red)
+    // TPS: Eco 1-22 (green), Warn 45-79 (orange), Danger >= 80 (red)
+    function applyZones(rpm, tps) {
+      const rpmCard = $("rpm-card");
+      rpmCard.classList.remove("state-eco", "state-warn", "state-danger");
+      if (rpm >= 5000) rpmCard.classList.add("state-danger");
+      else if (rpm >= 3600) rpmCard.classList.add("state-warn");
+      else if (rpm >= 2100 && rpm <= 2500) rpmCard.classList.add("state-eco");
+
+      const tpsCard = $("tps-card");
+      tpsCard.classList.remove("state-eco", "state-warn", "state-danger");
+      if (tps >= 80) tpsCard.classList.add("state-danger");
+      else if (tps >= 45) tpsCard.classList.add("state-warn");
+      else if (tps > 0 && tps <= 22) tpsCard.classList.add("state-eco");
+    }
+
+    function applyBatteryState(volts) {
+      const card = $("batt-card");
+      const valEl = $("batt-val");
+      const statusEl = $("batt-status");
+      const fault = volts < 13 || volts > 15;
+      card.classList.toggle("batt-fault", fault);
+      valEl.classList.toggle("batt-fault", fault);
+      valEl.classList.toggle("batt-ok", !fault);
+      statusEl.textContent = volts < 13 ? "LOW VOLT" : (volts > 15 ? "OVER VOLT" : "NORMAL");
+    }
+
+    function applyOilWarmup(oilF, gear) {
+      const banner = $("oil-warmup");
+      const textEl = $("oil-warmup-text");
+      const gearEl = $("oil-gear-tag");
+      gearEl.textContent = `GEAR ${gear || "--"}`;
+      if (typeof oilF === "number" && oilF < 180) {
+        banner.classList.remove("ready");
+        textEl.textContent = "OIL WARM-UP (<180°F)";
+      } else {
+        banner.classList.add("ready");
+        textEl.textContent = "OIL AT TEMP";
+      }
+    }
+
+    function updateTelemetry({ rpm, mph, tps, coolantF, oilF, iatF, ambientF, volts, gear }) {
+      $("rpm-val").textContent = Math.round(rpm);
+      $("speed-val").textContent = Math.round(mph);
+      $("tps-val").textContent = Math.round(tps);
+      $("coolant-val").textContent = coolantF != null ? `${Math.round(coolantF)}°F` : "--°F";
+      $("oil-val").textContent = oilF != null ? `${Math.round(oilF)}°F` : "--°F";
+      $("iat-val").textContent = iatF != null ? `${Math.round(iatF)}°F` : "--°F";
+      $("ambient-val").textContent = ambientF != null ? `${Math.round(ambientF)}°F` : "--°F";
+      if (volts != null) {
+        $("batt-val").textContent = Number(volts).toFixed(1);
+        applyBatteryState(Number(volts));
+      }
+      $("rpm-bar").style.width = `${Math.min(100, (rpm / 7000) * 100)}%`;
+      $("tps-bar").style.width = `${Math.min(100, tps)}%`;
+      applyZones(rpm, tps);
+      applyOilWarmup(oilF, gear);
+    }
+
+    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 174, oilF: 162, iatF: 52, ambientF: 38, volts: 14.1, gear: "--" });
+
+    // Demo 1st-4th gear pull
+    let demoOn = false;
+    let demoStart = 0;
+    const gears = [
+      { gear: "1", t0: 0.0, t1: 1.4, s0: 0,  s1: 26, r0: 1100, r1: 6800, tps: 92, volts: 14.0 },
+      { gear: "2", t0: 1.4, t1: 3.1, s0: 26, s1: 44, r0: 4400, r1: 6800, tps: 96, volts: 13.8 },
+      { gear: "3", t0: 3.1, t1: 5.0, s0: 44, s1: 62, r0: 4700, r1: 6750, tps: 98, volts: 12.7 },
+      { gear: "4", t0: 5.0, t1: 7.2, s0: 62, s1: 78, r0: 4900, r1: 5800, tps: 78, volts: 15.3 },
+      { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
+    ];
+    $("btn-demo").onclick = () => {
+      demoOn = !demoOn;
+      demoStart = performance.now();
+      $("btn-demo").textContent = demoOn ? "DEMO: ON" : "DEMO: OFF";
+      $("btn-demo").classList.toggle("active", demoOn);
+      log(demoOn ? "Demo 0-60 pull started" : "Demo stopped");
+    };
+
+    // Android Auto-style Map + Nominatim Search + OSRM Routing
+    let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
+    let zoomLevel = 1.0;
+    let showPoi = false;
+    let activeRoute = null; // { coords: [[lon,lat],...], steps: [...], distMiles, durationMin, destName }
+    let routeSimActive = false;
+    let routeSimProgress = 0;
+    let poiMarkers = [];
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          origin = { lat: pos.coords.latitude, lon: pos.coords.longitude, name: "Current Location" };
+          log(`GPS locked: ${origin.lat.toFixed(4)}, ${origin.lon.toFixed(4)}`);
+        },
+        () => log("GPS fallback: Riverdale, UT")
+      );
+    }
+
+    const sheet = $("aa-sheet");
+    function openSheet(focusSearch = true) {
+      sheet.classList.add("open");
+      if (focusSearch) setTimeout(() => $("aa-input").focus(), 40);
+    }
+    $("btn-nav").onclick = () => openSheet(true);
+    $("btn-search").onclick = () => openSheet(true);
+    $("aa-close").onclick = () => sheet.classList.remove("open");
+    $("btn-zoom-in").onclick = () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); };
+    $("btn-zoom-out").onclick = () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); };
+    $("btn-center").onclick = () => { zoomLevel = 1.0; routeSimActive = false; $("btn-center").classList.add("active"); };
+    $("btn-poi").onclick = async () => {
+      showPoi = !showPoi;
+      $("btn-poi").classList.toggle("active", showPoi);
+      if (showPoi && poiMarkers.length === 0) {
+        await runSearch("fuel or coffee", true);
+      }
+    };
+
+    async function runSearch(query, silentPoi = false) {
+      const q = (query || "").trim();
+      if (!q) return;
+      const resultsEl = $("aa-results");
+      if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">Searching "${q}"...</div>`;
+
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`;
+        const res = await fetch(url, { headers: { "Accept": "application/json" } });
+        const data = await res.json();
+
+        if (!Array.isArray(data) || data.length === 0) {
+          if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">No places found for "${q}".</div>`;
+          return;
+        }
+
+        if (silentPoi) {
+          poiMarkers = data.map((d) => ({ lat: parseFloat(d.lat), lon: parseFloat(d.lon), name: d.display_name.split(",")[0] }));
+          log(`POI loaded: ${poiMarkers.length} spots`);
+          return;
+        }
+
+        resultsEl.innerHTML = "";
+        data.forEach((item) => {
+          const title = item.display_name.split(",")[0];
+          const sub = item.display_name.split(",").slice(1, 3).join(",").trim();
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "aa-result";
+          row.innerHTML = `<div><div class="aa-result-title">${title}</div><div class="aa-result-sub">${sub || "Place"}</div></div><span class="btn active">Route</span>`;
+          row.onclick = () => buildRoute(parseFloat(item.lat), parseFloat(item.lon), title);
+          resultsEl.appendChild(row);
+        });
+      } catch (e) {
+        if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">Search error: ${e.message}</div>`;
+        log("Search failed: " + e.message);
+      }
+    }
+
+    async function buildRoute(destLat, destLon, destName) {
+      log(`Routing to ${destName}...`);
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destLon},${destLat}?overview=full&geometries=geojson&steps=true`;
+      try {
+        const res = await fetch(osrmUrl);
+        const json = await res.json();
+        const route = json?.routes?.[0];
+        if (!route) {
+          log("OSRM returned no route.");
+          return;
+        }
+        const coords = route.geometry.coordinates;
+        const steps = (route.legs?.[0]?.steps || []).map((s) => ({
+          name: s.name || "Continue",
+          type: s.maneuver?.type || "turn",
+          modifier: s.maneuver?.modifier || "",
+          distMeters: s.distance || 0
+        }));
+        const distMiles = +(route.distance / 1609.344).toFixed(1);
+        const durationMin = Math.max(1, Math.round(route.duration / 60));
+
+        activeRoute = { coords, steps, distMiles, durationMin, destName };
+        routeSimProgress = 0;
+        routeSimActive = true;
+
+        $("aa-route-bar").classList.add("active");
+        $("aa-route-summary").textContent = `${destName} · ${distMiles} mi · ${durationMin} min`;
+        $("aa-banner").classList.add("active");
+        $("aa-street").textContent = steps[0]?.name ? `Head onto ${steps[0].name}` : destName;
+        $("aa-eta").textContent = `${durationMin} min · ${distMiles} mi remaining`;
+        log(`Route active: ${destName} (${distMiles} mi)`);
+      } catch (e) {
+        log("OSRM route error: " + e.message);
+      }
+    }
+
+    $("aa-search-go").onclick = () => runSearch($("aa-input").value, false);
+    $("aa-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runSearch($("aa-input").value, false);
+    });
+    document.querySelectorAll(".aa-chip").forEach((chip) => {
+      chip.onclick = () => {
+        $("aa-input").value = chip.dataset.q;
+        runSearch(chip.dataset.q, false);
+      };
+    });
+    $("aa-sim-route").onclick = () => {
+      routeSimActive = !routeSimActive;
+      $("aa-sim-route").textContent = routeSimActive ? "Pause Drive" : "Sim Drive";
+      log(routeSimActive ? "Route simulation resumed" : "Route simulation paused");
+    };
+    $("aa-clear-route").onclick = () => {
+      activeRoute = null;
+      routeSimActive = false;
+      $("aa-route-bar").classList.remove("active");
+      $("aa-banner").classList.remove("active");
+      log("Route cleared");
+    };
+
+    // Canvas Renderer
+    const canvas = $("hud-canvas");
+    const ctx = canvas.getContext("2d");
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const r = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, r.width * dpr);
+      canvas.height = Math.max(1, r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function drawCoupe(cx, cy) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.roundRect(-17, -34, 34, 68, 11);
+      ctx.fill();
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-9, -33, 18, 4);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-10, -21, 6, 9);
+      ctx.fillRect(4, -21, 6, 9);
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.roundRect(-12, -9, 24, 30, 6);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function frame(now) {
+      const r = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, r.width, r.height);
+
+      // Dark AA grid
+      const step = 42 * zoomLevel;
+      ctx.strokeStyle = "rgba(59,130,246,0.12)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < r.width; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, r.height); ctx.stroke(); }
+      for (let y = 0; y < r.height; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke(); }
+
+      const cx = r.width / 2;
+      const cy = r.height / 2 + 12;
+
+      if (activeRoute && activeRoute.coords.length > 1) {
+        const coords = activeRoute.coords;
+        if (routeSimActive) {
+          routeSimProgress = (routeSimProgress + 0.0018) % 1;
+        }
+        const idx = Math.floor(routeSimProgress * (coords.length - 1));
+        const [curLon, curLat] = coords[idx];
+        const scale = 2800 * zoomLevel;
+
+        ctx.save();
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        coords.forEach(([lon, lat], i) => {
+          const px = cx + (lon - curLon) * scale;
+          const py = cy - (lat - curLat) * scale;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Destination pin
+        const [destLon, destLat] = coords[coords.length - 1];
+        const dx = cx + (destLon - curLon) * scale;
+        const dy = cy - (destLat - curLat) * scale;
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.arc(dx, dy, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const stepIdx = Math.min(activeRoute.steps.length - 1, Math.floor(routeSimProgress * activeRoute.steps.length));
+        const curStep = activeRoute.steps[stepIdx];
+        if (curStep) {
+          const mod = curStep.modifier || "";
+          $("aa-maneuver").textContent = mod.includes("left") ? "↰" : mod.includes("right") ? "↱" : "↑";
+          $("aa-street").textContent = curStep.name || activeRoute.destName;
+          const remMi = Math.max(0.1, +(activeRoute.distMiles * (1 - routeSimProgress)).toFixed(1));
+          const remMin = Math.max(1, Math.round(activeRoute.durationMin * (1 - routeSimProgress)));
+          $("aa-eta").textContent = `${remMin} min · ${remMi} mi to ${activeRoute.destName}`;
+        }
+      }
+
+      if (showPoi && poiMarkers.length) {
+        ctx.fillStyle = "#f59e0b";
+        poiMarkers.forEach((p, i) => {
+          const px = cx + ((i - 2) * 85 * zoomLevel);
+          const py = cy - (((i % 2 === 0 ? 1 : -1) * 65) * zoomLevel);
+          ctx.beginPath();
+          ctx.arc(px, py, 6, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      drawCoupe(cx, cy);
+
+      if (demoOn) {
+        const elapsed = ((now - demoStart) / 1000) % 9.8;
+        const seg = gears.find((g) => elapsed >= g.t0 && elapsed < g.t1) || gears[gears.length - 1];
+        const p = (elapsed - seg.t0) / (seg.t1 - seg.t0);
+        updateTelemetry({
+          rpm: seg.r0 + (seg.r1 - seg.r0) * p,
+          mph: seg.s0 + (seg.s1 - seg.s0) * p,
+          tps: seg.tps,
+          coolantF: 192,
+          oilF: 168,
+          iatF: 64,
+          ambientF: 41,
+          volts: seg.volts,
+          gear: seg.gear
+        });
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // Web Bluetooth OBD-II stub
+    $("btn-ble").onclick = async () => {
+      if (!navigator.bluetooth) {
+        log("Web Bluetooth unavailable; use DEMO in LOG.");
+        return;
+      }
+      try {
+        const dev = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: ["0000fff0-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb"]
+        });
+        $("ble-status").textContent = "OBD: " + (dev.name || "CONNECTED");
+        localStorage.setItem("bk2_obd_name", dev.name || "");
+        log("Connected to " + (dev.name || "OBD dongle"));
+      } catch (e) {
+        log("BLE canceled/failed: " + e.message);
+      }
+    };
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+          .then(() => log("Service Worker active (bk2-hud-v11)"))
+          .catch((e) => log("SW error: " + e.message));
+      });
+    }
+  </script>
+</body>
+</html>
