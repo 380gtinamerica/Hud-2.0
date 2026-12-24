@@ -679,13 +679,61 @@
     let routeSimProgress = 0;
     let poiMarkers = [];
 
+    let liveGps = {
+      lat: origin.lat,
+      lon: origin.lon,
+      heading: 0,
+      speedMph: null,
+      active: false
+    };
+
+    function haversineMiles(lat1, lon1, lat2, lon2) {
+      const R = 3958.7613;
+      const toRad = (d) => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    function bearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => d * Math.PI / 180;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+    }
+
+    function maneuverIcon(modifier, type) {
+      const m = String(modifier || "").toLowerCase();
+      const t = String(type || "").toLowerCase();
+      if (t.includes("arrive")) return "◉";
+      if (m.includes("sharp left")) return "⬉";
+      if (m.includes("sharp right")) return "⬈";
+      if (m.includes("uturn")) return "↶";
+      if (m.includes("left")) return "↰";
+      if (m.includes("right")) return "↱";
+      return "↑";
+    }
+
     if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
+      navigator.geolocation.watchPosition(
         (pos) => {
-          origin = { lat: pos.coords.latitude, lon: pos.coords.longitude, name: "Current Location" };
-          log(`GPS locked: ${origin.lat.toFixed(4)}, ${origin.lon.toFixed(4)}`);
+          const { latitude, longitude, heading, speed } = pos.coords;
+          origin = { lat: latitude, lon: longitude, name: "Current Location" };
+          liveGps.lat = latitude;
+          liveGps.lon = longitude;
+          if (typeof heading === "number" && !Number.isNaN(heading)) liveGps.heading = heading;
+          liveGps.speedMph = (typeof speed === "number" && !Number.isNaN(speed)) ? speed * 2.236936 : null;
+          if (!liveGps.active) {
+            liveGps.active = true;
+            log(`Live GPS locked: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+          }
         },
-        () => log("GPS fallback: Riverdale, UT")
+        () => {
+          if (!liveGps.active) log("GPS fallback: Riverdale, UT");
+        },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 8000 }
       );
     }
 
@@ -749,16 +797,22 @@
         const coords = route.geometry.coordinates;
         const steps = (route.legs?.[0]?.steps || []).map((s) => ({
           name: s.name || "Continue",
-          modifier: s.maneuver?.modifier || ""
+          modifier: s.maneuver?.modifier || "",
+          type: s.maneuver?.type || "",
+          lon: s.maneuver?.location?.[0],
+          lat: s.maneuver?.location?.[1],
+          distance: s.distance || 0
         }));
         const distMiles = +(route.distance / 1609.344).toFixed(1);
         const durationMin = Math.max(1, Math.round(route.duration / 60));
-        activeRoute = { coords, steps, distMiles, durationMin, destName };
+        activeRoute = { coords, steps, distMiles, durationMin, destName, destLat, destLon };
         routeSimProgress = 0;
-        routeSimActive = true;
+        routeSimActive = false;
+        $("aa-sim-route").textContent = "Sim Drive";
         $("aa-route-bar").classList.add("active");
         $("aa-route-summary").textContent = `${destName} · ${distMiles} mi · ${durationMin} min`;
         $("aa-banner").classList.add("active");
+        $("aa-maneuver").textContent = maneuverIcon(steps[0]?.modifier, steps[0]?.type);
         $("aa-street").textContent = steps[0]?.name ? `Head onto ${steps[0].name}` : destName;
         $("aa-eta").textContent = `${durationMin} min · ${distMiles} mi remaining`;
       } catch (e) {
@@ -1017,9 +1071,25 @@
 
       if (activeRoute && activeRoute.coords.length > 1) {
         coords = activeRoute.coords;
-        if (routeSimActive) routeSimProgress = (routeSimProgress + 0.0018) % 1;
-        idx = Math.floor(routeSimProgress * (coords.length - 1));
-        [centerLon, centerLat] = coords[idx];
+        if (routeSimActive) {
+          routeSimProgress = (routeSimProgress + 0.0018) % 1;
+          idx = Math.floor(routeSimProgress * (coords.length - 1));
+          [centerLon, centerLat] = coords[idx];
+        } else {
+          // Snap to closest point on active route from live GPS
+          let bestIdx = 0;
+          let bestDistSq = Infinity;
+          for (let i = 0; i < coords.length; i++) {
+            const dLon = coords[i][0] - liveGps.lon;
+            const dLat = coords[i][1] - liveGps.lat;
+            const dSq = dLon * dLon + dLat * dLat;
+            if (dSq < bestDistSq) { bestDistSq = dSq; bestIdx = i; }
+          }
+          idx = bestIdx;
+          routeSimProgress = idx / Math.max(1, coords.length - 1);
+          centerLon = liveGps.active ? liveGps.lon : coords[idx][0];
+          centerLat = liveGps.active ? liveGps.lat : coords[idx][1];
+        }
       }
 
       // Compute slippy-map zoom from zoomLevel (1.0 => z14 street view)
@@ -1110,15 +1180,25 @@
         ctx.fill();
         ctx.restore();
 
-        const stepIdx = Math.min(activeRoute.steps.length - 1, Math.floor(routeSimProgress * activeRoute.steps.length));
-        const curStep = activeRoute.steps[stepIdx];
+        const steps = activeRoute.steps || [];
+        const stepIdx = Math.min(Math.max(0, steps.length - 1), Math.floor(routeSimProgress * Math.max(1, steps.length)));
+        const curStep = steps[stepIdx];
         if (curStep) {
-          const mod = curStep.modifier || "";
-          $("aa-maneuver").textContent = mod.includes("left") ? "↰" : mod.includes("right") ? "↱" : "↑";
-          $("aa-street").textContent = curStep.name || activeRoute.destName;
+          const nextStep = steps[Math.min(steps.length - 1, stepIdx + 1)] || curStep;
+          let cueDistText = "";
+          if (typeof nextStep.lat === "number" && typeof nextStep.lon === "number") {
+            const dMi = haversineMiles(centerLat, centerLon, nextStep.lat, nextStep.lon);
+            cueDistText = dMi < 0.2 ? `${Math.max(50, Math.round(dMi * 5280 / 50) * 50)} ft · ` : `${dMi.toFixed(1)} mi · `;
+          }
+          $("aa-maneuver").textContent = maneuverIcon(nextStep.modifier || curStep.modifier, nextStep.type || curStep.modifier);
+          $("aa-street").textContent = `${cueDistText}${nextStep.name || curStep.name || activeRoute.destName}`;
           const remMi = Math.max(0.1, +(activeRoute.distMiles * (1 - routeSimProgress)).toFixed(1));
-          const remMin = Math.max(1, Math.round(activeRoute.durationMin * (1 - routeSimProgress)));
-          $("aa-eta").textContent = `${remMin} min · ${remMi} mi to ${activeRoute.destName}`;
+          const speedForEta = (liveGps.speedMph && liveGps.speedMph > 5) ? liveGps.speedMph : 35;
+          const remMin = routeSimActive
+            ? Math.max(1, Math.round(activeRoute.durationMin * (1 - routeSimProgress)))
+            : Math.max(1, Math.round((remMi / speedForEta) * 60));
+          const modeTag = routeSimActive ? "SIM" : (liveGps.active ? "LIVE GPS" : "LOC");
+          $("aa-eta").textContent = `${modeTag} · ${remMin} min · ${remMi} mi to ${activeRoute.destName}`;
         }
       }
 
@@ -1151,24 +1231,12 @@
     }
     requestAnimationFrame(frame);
 
-    // Web Bluetooth OBD-II stub
-    $("btn-ble").onclick = async () => {
-      if (!navigator.bluetooth) { log("Web Bluetooth unavailable; use DEMO in LOG."); return; }
-      try {
-        const dev = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: ["0000fff0-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb"]
-        });
-        $("ble-status").textContent = "OBD: " + (dev.name || "CONNECTED");
-        localStorage.setItem("bk2_obd_name", dev.name || "");
-        log("Connected to " + (dev.name || "OBD dongle"));
-      } catch (e) { log("BLE canceled/failed: " + e.message); }
-    };
+    // Web Bluetooth OBD-II handler (wired in bindHudControls)
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v18)"))
+          .then(() => log("Service Worker active (bk2-hud-v19)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1210,16 +1278,54 @@
         log(`POI: ${showPoi ? "ON" : "OFF"}`);
       });
       bind("btn-ble", async () => {
-        if (!navigator.bluetooth) { log("Web Bluetooth unavailable; use DEMO in LOG."); return; }
+        const btn = $("btn-ble");
+        const statusEl = $("ble-status");
+        if (window.__obdDevice && window.__obdDevice.gatt?.connected) {
+          try { window.__obdDevice.gatt.disconnect(); } catch {}
+          window.__obdDevice = null;
+          btn?.classList.remove("active");
+          if (statusEl) statusEl.textContent = "OBD: IDLE";
+          log("OBD BLE disconnected");
+          return;
+        }
+        if (!navigator.bluetooth) {
+          // Fallback toggle for browsers/iframes without Web Bluetooth (e.g., iOS/embedded preview)
+          const sim = !btn?.classList.contains("active");
+          btn?.classList.toggle("active", sim);
+          if (statusEl) statusEl.textContent = sim ? "OBD: SIM LINK" : "OBD: IDLE";
+          log(sim ? "Web Bluetooth unavailable here; OBD status set to SIM LINK." : "OBD status reset to IDLE.");
+          return;
+        }
         try {
+          if (statusEl) statusEl.textContent = "OBD: SCANNING...";
           const dev = await navigator.bluetooth.requestDevice({
             acceptAllDevices: true,
-            optionalServices: ["0000fff0-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb"]
+            optionalServices: [
+              "0000fff0-0000-1000-8000-00805f9b34fb",
+              "0000ffe0-0000-1000-8000-00805f9b34fb",
+              "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+              "000018f0-0000-1000-8000-00805f9b34fb"
+            ]
           });
-          $("ble-status").textContent = "OBD: " + (dev.name || "CONNECTED");
+          window.__obdDevice = dev;
+          dev.addEventListener("gattserverdisconnected", () => {
+            btn?.classList.remove("active");
+            if (statusEl) statusEl.textContent = "OBD: IDLE";
+            log("OBD BLE GATT disconnected");
+          });
+          if (dev.gatt) {
+            const server = await dev.gatt.connect();
+            log("OBD GATT connected: " + (dev.name || dev.id || "ELM327"));
+            void server;
+          }
+          btn?.classList.add("active");
+          if (statusEl) statusEl.textContent = "OBD: " + (dev.name || "CONNECTED");
           localStorage.setItem("bk2_obd_name", dev.name || "");
-          log("Connected to " + (dev.name || "OBD dongle"));
-        } catch (e) { log("BLE canceled/failed: " + e.message); }
+        } catch (e) {
+          btn?.classList.remove("active");
+          if (statusEl) statusEl.textContent = "OBD: IDLE";
+          log("BLE canceled/failed: " + e.message);
+        }
       });
     })();
 
