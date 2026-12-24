@@ -1,9 +1,10 @@
-const CACHE_NAME = 'bk2-hud-2.1-rc3';
+const CACHE_NAME = 'bk2-hud-v36';
 const CORE_ASSETS = [
   './',
   './index.html',
   './sw.js',
-  './manifest.json'
+  './manifest.json',
+  './icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,12 +34,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const isSameOrigin = url.origin === self.location.origin;
 
-  // Never cache map tiles, vector styles, APIs, or cross-origin telemetry
-  if (!isSameOrigin || /\/(tiles|vector|style|api)\b/i.test(url.pathname)) {
+  // Never cache map tiles, routing APIs, or cross-origin media/telemetry
+  if (!isSameOrigin || /\/(tiles|vector|style|api|route)\b/i.test(url.pathname)) {
     return;
   }
 
-  // Network-first for HTML, manifest, and SW so updates propagate cleanly
   if (
     req.mode === 'navigate' ||
     url.pathname.endsWith('/index.html') ||
@@ -59,7 +59,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for same-origin static assets
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)
