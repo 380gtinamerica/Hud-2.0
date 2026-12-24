@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060b14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>BK2 Genesis Coupe 380GT HUD</title>
+  <style>
+    :root {
+      --bg: #060b14;
+      --panel: #0c1526;
+      --panel-2: #101d34;
+      --border: rgba(77, 163, 255, 0.22);
+      --cobalt: #3b82f6;
+      --ice: #93c5fd;
+      --amber: #f59e0b;
+      --eco: #22c55e;
+      --warn: #f97316;
+      --danger: #ef4444;
+      --text: #e6f0ff;
+      --muted: #8fa6c9;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100vw; height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    .hud-shell {
+      display: grid;
+      grid-template-rows: 46px 1fr;
+      width: 100vw; height: 100dvh;
+      padding: 6px;
+      gap: 6px;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; font-size: 0.92rem; }
+    .badge { padding: 2px 8px; border-radius: 6px; background: rgba(59,130,246,0.18); border: 1px solid rgba(147,197,253,0.35); color: var(--ice); }
+    .clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1rem; color: var(--ice); font-weight: 600; }
+    .top-actions { display: flex; gap: 6px; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+    }
+    .btn.active { border-color: var(--cobalt); box-shadow: 0 0 10px rgba(59,130,246,0.45); color: var(--ice); }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 24% 1fr 24%;
+      gap: 6px;
+      min-height: 0; height: 100%;
+    }
+    .col { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0;
+    }
+    .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .val { font-size: 1.85rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    .unit { font-size: 0.78rem; color: var(--muted); margin-left: 4px; }
+    .bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .bar > i { display: block; height: 100%; width: 0%; background: var(--cobalt); transition: width 120ms linear, background 150ms ease; }
+
+    .state-eco { border-color: rgba(34,197,94,0.65); box-shadow: inset 0 0 14px rgba(34,197,94,0.14); }
+    .state-eco .val { color: var(--eco); }
+    .state-eco .bar > i { background: var(--eco); }
+
+    .state-warn { border-color: rgba(249,115,22,0.75); box-shadow: inset 0 0 16px rgba(249,115,22,0.18); }
+    .state-warn .val { color: var(--warn); }
+    .state-warn .bar > i { background: var(--warn); }
+
+    .state-danger { border-color: rgba(239,68,68,0.85); box-shadow: inset 0 0 18px rgba(239,68,68,0.24); }
+    .state-danger .val { color: var(--danger); }
+    .state-danger .bar > i { background: var(--danger); }
+
+    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .media-btn { padding: 7px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 0.78rem; cursor: pointer; }
+    .media-btn.yt.on { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.45); }
+    .media-btn.sp.on { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.45); }
+
+    .thermals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+    .t-val { font-size: 1.25rem; font-weight: 700; color: var(--ice); }
+
+    .map-wrap {
+      position: relative; background: #07101f; border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden; height: 100%;
+    }
+    canvas#hud-canvas { width: 100%; height: 100%; display: block; }
+    #speed-overlay {
+      position: absolute; left: 10px; bottom: 10px;
+      display: flex; align-items: flex-end; gap: 8px;
+      background: rgba(6, 11, 20, 0.86); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 12px; backdrop-filter: blur(6px);
+    }
+    #speed-val { font-size: 2.2rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+    .speed-limit {
+      width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #111;
+      border: 3px solid #dc2626; display: grid; place-items: center; font-weight: 900; font-size: 0.85rem;
+    }
+    .map-controls {
+      position: absolute; right: 10px; top: 10px; display: flex; gap: 6px;
+    }
+
+    .drawer {
+      position: fixed; top: 58px; right: 12px; width: 320px; max-height: calc(100dvh - 70px);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 40;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+    }
+    .drawer.open { display: flex; }
+    .log-box {
+      flex: 1; min-height: 140px; overflow-y: auto; background: #050912;
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 8px;
+      font-family: ui-monospace, monospace; font-size: 0.72rem; color: var(--ice);
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none;
+      place-items: center; z-index: 50;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: min(440px, 92vw); background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal input {
+      width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #060b14; color: var(--text); font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">BK2 Genesis Coupe 380GT</span>
+        <span id="ble-status" class="label">OBD: IDLE</span>
+      </div>
+      <div id="live-clock" class="clock">--:--:--</div>
+      <div class="top-actions">
+        <button id="btn-ble" class="btn">OBD BLE</button>
+        <button id="btn-nav-top" class="btn">NAV</button>
+        <button id="btn-log" class="btn">LOG</button>
+      </div>
+    </header>
+
+    <main class="grid-3">
+      <section class="col">
+        <div class="card">
+          <div class="label">Media Source</div>
+          <div class="media-btns">
+            <button id="btn-yt" class="media-btn yt" type="button">YouTube</button>
+            <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="label">Thermals</div>
+          <div class="thermals-grid">
+            <div>
+              <div class="label">Coolant</div>
+              <div id="coolant-val" class="t-val">--°F</div>
+            </div>
+            <div>
+              <div class="label">Engine</div>
+              <div id="engine-temp-val" class="t-val">--°F</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="flex:1">
+          <div class="label">Telemetry Status</div>
+          <div id="gear-readout" class="val" style="font-size:1.35rem; color:var(--ice)">GEAR --</div>
+          <div id="mode-readout" class="label">STANDBY</div>
+        </div>
+      </section>
+
+      <section class="map-wrap">
+        <canvas id="hud-canvas"></canvas>
+        <div class="map-controls">
+          <button id="btn-nav-map" class="btn">NAV</button>
+        </div>
+        <div id="speed-overlay">
+          <div>
+            <span id="speed-val">0</span><span class="unit">MPH</span>
+          </div>
+          <div id="speed-limit" class="speed-limit">65</div>
+        </div>
+      </section>
+
+      <section class="col">
+        <div id="rpm-card" class="card" style="flex:1">
+          <div class="label">Engine RPM</div>
+          <div><span id="rpm-val" class="val">0</span><span class="unit">RPM</span></div>
+          <div class="bar"><i id="rpm-bar"></i></div>
+        </div>
+        <div id="tps-card" class="card" style="flex:1">
+          <div class="label">Throttle Position</div>
+          <div><span id="tps-val" class="val">0</span><span class="unit">%</span></div>
+          <div class="bar"><i id="tps-bar"></i></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <aside id="drawer" class="drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>HUD Diagnostic Log</strong>
+      <button id="btn-demo" class="btn">DEMO: OFF</button>
+    </div>
+    <div id="log-box" class="log-box"></div>
+  </aside>
+
+  <div id="nav-modal" class="modal-backdrop">
+    <div class="modal">
+      <strong>Navigation Destination (OSRM)</strong>
+      <input id="nav-input" type="text" placeholder="Enter destination or lat,lon..." />
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button id="btn-nav-cancel" class="btn">Cancel</button>
+        <button id="btn-nav-go" class="btn active">Route</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const logBox = $("log-box");
+    function log(msg) {
+      const ts = new Date().toTimeString().slice(0, 8);
+      logBox.innerHTML += `<div>[${ts}] ${msg}</div>`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // Live clock
+    function tickClock() {
+      $("live-clock").textContent = new Date().toLocaleTimeString([], { hour12: true });
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    // Drawer & NAV modal
+    $("btn-log").onclick = () => $("drawer").classList.toggle("open");
+    const openNav = () => $("nav-modal").classList.add("open");
+    const closeNav = () => $("nav-modal").classList.remove("open");
+    $("btn-nav-top").onclick = openNav;
+    $("btn-nav-map").onclick = openNav;
+    $("btn-nav-cancel").onclick = closeNav;
+    $("btn-nav-go").onclick = () => {
+      const q = $("nav-input").value.trim();
+      if (q) log("NAV target set: " + q);
+      closeNav();
+    };
+
+    // Media buttons
+    $("btn-yt").onclick = () => {
+      $("btn-yt").classList.toggle("on");
+      $("btn-sp").classList.remove("on");
+      log("Media: YouTube Music");
+      window.open("https://music.youtube.com", "_blank", "noopener");
+    };
+    $("btn-sp").onclick = () => {
+      $("btn-sp").classList.toggle("on");
+      $("btn-yt").classList.remove("on");
+      log("Media: Spotify");
+      window.open("https://open.spotify.com", "_blank", "noopener");
+    };
+
+    // Dynamic RPM & TPS coloring
+    function applyZones(rpm, tps) {
+      const rpmCard = $("rpm-card");
+      rpmCard.classList.remove("state-eco", "state-warn", "state-danger");
+      if (rpm >= 5000) rpmCard.classList.add("state-danger");
+      else if (rpm >= 3600) rpmCard.classList.add("state-warn");
+      else if (rpm >= 2100 && rpm <= 2500) rpmCard.classList.add("state-eco");
+
+      const tpsCard = $("tps-card");
+      tpsCard.classList.remove("state-eco", "state-warn", "state-danger");
+      if (tps >= 80) tpsCard.classList.add("state-danger");
+      else if (tps >= 45) tpsCard.classList.add("state-warn");
+      else if (tps > 0 && tps <= 22) tpsCard.classList.add("state-eco");
+    }
+
+    function updateTelemetry({ rpm, mph, tps, coolantF, engineF, gear, mode }) {
+      $("rpm-val").textContent = Math.round(rpm);
+      $("speed-val").textContent = Math.round(mph);
+      $("tps-val").textContent = Math.round(tps);
+      $("coolant-val").textContent = coolantF ? `${Math.round(coolantF)}°F` : "--°F";
+      $("engine-temp-val").textContent = engineF ? `${Math.round(engineF)}°F` : "--°F";
+      $("gear-readout").textContent = gear ? `GEAR ${gear}` : "GEAR --";
+      $("mode-readout").textContent = mode || "READY";
+      $("rpm-bar").style.width = `${Math.min(100, (rpm / 7000) * 100)}%`;
+      $("tps-bar").style.width = `${Math.min(100, tps)}%`;
+      applyZones(rpm, tps);
+    }
+
+    // 1st-4th gear 0-60+ demo pull
+    let demoOn = false;
+    let demoStart = 0;
+    const gears = [
+      { gear: "1", t0: 0.0, t1: 1.4, s0: 0,  s1: 26, r0: 1100, r1: 6800, tps: 92 },
+      { gear: "2", t0: 1.4, t1: 3.1, s0: 26, s1: 44, r0: 4400, r1: 6800, tps: 96 },
+      { gear: "3", t0: 3.1, t1: 5.0, s0: 44, s1: 62, r0: 4700, r1: 6750, tps: 98 },
+      { gear: "4", t0: 5.0, t1: 7.2, s0: 62, s1: 78, r0: 4900, r1: 5800, tps: 78 },
+      { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8 }
+    ];
+
+    $("btn-demo").onclick = () => {
+      demoOn = !demoOn;
+      demoStart = performance.now();
+      $("btn-demo").textContent = demoOn ? "DEMO: ON" : "DEMO: OFF";
+      $("btn-demo").classList.toggle("active", demoOn);
+      log(demoOn ? "Demo 0-60 pull started" : "Demo stopped");
+    };
+
+    // Canvas draw (silver BK2 top-down marker + grid)
+    const canvas = $("hud-canvas");
+    const ctx = canvas.getContext("2d");
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const r = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, r.width * dpr);
+      canvas.height = Math.max(1, r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function drawCoupe(cx, cy) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      // Body
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.roundRect(-18, -36, 36, 72, 12);
+      ctx.fill();
+      // Red grille accent
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-10, -35, 20, 4);
+      // Hood vents
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-11, -22, 6, 10);
+      ctx.fillRect(5, -22, 6, 10);
+      // Sunroof / cabin
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.roundRect(-13, -10, 26, 32, 6);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function frame(now) {
+      const r = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, r.width, r.height);
+      ctx.strokeStyle = "rgba(59,130,246,0.12)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < r.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, r.height); ctx.stroke(); }
+      for (let y = 0; y < r.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke(); }
+      drawCoupe(r.width / 2, r.height / 2 + 16);
+
+      if (demoOn) {
+        const elapsed = ((now - demoStart) / 1000) % 9.8;
+        const seg = gears.find((g) => elapsed >= g.t0 && elapsed < g.t1) || gears[gears.length - 1];
+        const p = (elapsed - seg.t0) / (seg.t1 - seg.t0);
+        updateTelemetry({
+          rpm: seg.r0 + (seg.r1 - seg.r0) * p,
+          mph: seg.s0 + (seg.s1 - seg.s0) * p,
+          tps: seg.tps,
+          coolantF: 194,
+          engineF: 208,
+          gear: seg.gear,
+          mode: "DEMO 0-60"
+        });
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // Web Bluetooth OBD-II stub
+    $("btn-ble").onclick = async () => {
+      if (!navigator.bluetooth) {
+        log("Web Bluetooth unavailable; use DEMO in LOG.");
+        return;
+      }
+      try {
+        const dev = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: ["0000fff0-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb"]
+        });
+        $("ble-status").textContent = "OBD: " + (dev.name || "CONNECTED");
+        localStorage.setItem("bk2_obd_name", dev.name || "");
+        log("Connected to " + (dev.name || "OBD dongle"));
+      } catch (e) {
+        log("BLE canceled/failed: " + e.message);
+      }
+    };
+
+    // Register SW
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+          .then(() => log("Service Worker active (bk2-hud-v8)"))
+          .catch((e) => log("SW error: " + e.message));
+      });
+    }
+  </script>
+</body>
+</html>
