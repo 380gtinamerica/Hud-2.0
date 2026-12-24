@@ -1335,6 +1335,7 @@
       const pitchRad = (viewPitchDeg * Math.PI) / 180;
       const pitchScaleY = Math.max(0.44, Math.cos(pitchRad));
       const horizonShiftY = -(viewPitchDeg / 62) * (r.height * 0.08);
+      const pivotY = cy + horizonShiftY;
 
       let centerLon = liveGps.lon, centerLat = liveGps.lat, carHeading = liveGps.heading, coords = null;
       if (activeRoute && activeRoute.coords.length > 1) {
@@ -1370,56 +1371,110 @@
 
       const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
       const centerWorld = { x: baseWorld.x, y: baseWorld.y };
-      const overdrawPx = 192;
+      const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
+      const cosYaw = Math.cos(courseYawRad);
+      const sinYaw = Math.sin(courseYawRad);
+      const tiltStrength = Math.sin(pitchRad);
+      const camDist = Math.max(260, r.height * 0.92);
+
+      // v41: Full 360-degree ground projection (rotates in world space, then applies perspective tilt)
+      function projectGroundPoint(wx, wy) {
+        const dx = (wx - centerWorld.x) * tileScale;
+        const dy = (wy - centerWorld.y) * tileScale;
+        const rx = dx * cosYaw - dy * sinYaw;
+        const ry = dx * sinYaw + dy * cosYaw;
+        const depth = Math.max(0.28, 1 - (ry * tiltStrength) / camDist);
+        const pyLocal = ry * pitchScaleY / depth;
+        return {
+          x: cx + rx / depth,
+          y: pivotY + pyLocal,
+          depth
+        };
+      }
+
+      // 1) Corridors & grid projected in full 360°
+      ctx.save();
+      const gridStep = TILE_SIZE * 0.5;
+      const gStartX = Math.floor((centerWorld.x - 1400) / gridStep) * gridStep;
+      const gEndX = centerWorld.x + 1400;
+      const gStartY = Math.floor((centerWorld.y - 1400) / gridStep) * gridStep;
+      const gEndY = centerWorld.y + 1400;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1.1;
+      for (let gx = gStartX; gx <= gEndX; gx += gridStep) {
+        const p0 = projectGroundPoint(gx, gStartY);
+        const p1 = projectGroundPoint(gx, gEndY);
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      }
+      for (let gy = gStartY; gy <= gEndY; gy += gridStep) {
+        const p0 = projectGroundPoint(gStartX, gy);
+        const p1 = projectGroundPoint(gEndX, gy);
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      }
+
+      OFFLINE_CORRIDORS.forEach((cor) => {
+        ctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.58)" : "rgba(59, 130, 246, 0.5)";
+        ctx.lineWidth = cor.kind === "highway" ? 4.2 : 2.6;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < cor.pts.length - 1; i++) {
+          const [lat0, lon0] = cor.pts[i];
+          const [lat1, lon1] = cor.pts[i + 1];
+          const w0 = lonLatToWorldPx(lon0, lat0, z);
+          const w1 = lonLatToWorldPx(lon1, lat1, z);
+          const subs = 8;
+          for (let s = 0; s <= subs; s++) {
+            const t = s / subs;
+            const pt = projectGroundPoint(w0.x + (w1.x - w0.x) * t, w0.y + (w1.y - w0.y) * t);
+            if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 2) Cartographic tiles projected as 4-corner quads in 360° tilt
+      const overdrawPx = 220;
       const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
-      // v39/v40: Rotate world by active course + user yaw around HUD pivot, then foreshorten forward/back pitch
-      const pivotY = cy + horizonShiftY;
-      const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
-      ctx.save();
-      ctx.translate(cx, pivotY);
-      ctx.rotate(courseYawRad);
-      ctx.scale(1, pitchScaleY);
-      ctx.translate(-cx, -pivotY);
-
-      // 1) Subtle corridor grid lines
-      ctx.save();
-      const block = TILE_SIZE * tileScale;
-      const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
-      const sy = ((pivotY - (centerWorld.y * tileScale) % block) % block + block) % block;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-      ctx.lineWidth = 1.2;
-      for (let x = sx; x < r.width; x += block / 2) { ctx.beginPath(); ctx.moveTo(x, -r.height); ctx.lineTo(x, r.height * 2); ctx.stroke(); }
-      for (let y = sy; y < r.height; y += block / 2) { ctx.beginPath(); ctx.moveTo(-r.width, y); ctx.lineTo(r.width * 2, y); ctx.stroke(); }
-      OFFLINE_CORRIDORS.forEach((cor) => {
-        ctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.55)" : "rgba(59, 130, 246, 0.48)";
-        ctx.lineWidth = cor.kind === "highway" ? 4.2 : 2.6;
+      function drawProjectedQuad(img, sx, sy, sw, sh, q0, q1, q2, q3) {
+        ctx.save();
         ctx.beginPath();
-        cor.pts.forEach(([lat, lon], i) => {
-          const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale;
-          const py = pivotY + (wp.y - centerWorld.y) * tileScale;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-      });
-      ctx.restore();
+        ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.lineTo(q2.x, q2.y); ctx.lineTo(q3.x, q3.y);
+        ctx.closePath();
+        ctx.clip();
+        const minX = Math.min(q0.x, q1.x, q2.x, q3.x);
+        const maxX = Math.max(q0.x, q1.x, q2.x, q3.x);
+        const minY = Math.min(q0.y, q1.y, q2.y, q3.y);
+        const maxY = Math.max(q0.y, q1.y, q2.y, q3.y);
+        const boxW = Math.max(1, maxX - minX);
+        const boxH = Math.max(1, maxY - minY);
+        const angle = Math.atan2(q1.y - q0.y, q1.x - q0.x);
+        ctx.translate((minX + maxX) * 0.5, (minY + maxY) * 0.5);
+        ctx.rotate(angle);
+        ctx.drawImage(img, sx, sy, sw, sh, -boxW * 0.56, -boxH * 0.56, boxW * 1.12, boxH * 1.12);
+        ctx.restore();
+      }
 
-      // 2) Cartographic tiles + overzoom fallback
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
-          const dx = cx + (tx * TILE_SIZE - centerWorld.x) * tileScale;
-          const dy = pivotY + (ty * TILE_SIZE - centerWorld.y) * tileScale;
-          const dw = TILE_SIZE * tileScale + 0.6, dh = TILE_SIZE * tileScale + 0.6;
+          const x0 = tx * TILE_SIZE, y0 = ty * TILE_SIZE;
+          const x1 = x0 + TILE_SIZE, y1 = y0 + TILE_SIZE;
+          const q0 = projectGroundPoint(x0, y0);
+          const q1 = projectGroundPoint(x1, y0);
+          const q2 = projectGroundPoint(x1, y1);
+          const q3 = projectGroundPoint(x0, y1);
           const entry = getCartoTile(z, tx, ty);
           let drew = false;
-          if (entry && entry.loaded && entry.img) { ctx.drawImage(entry.img, dx, dy, dw, dh); drew = true; }
+          if (entry && entry.loaded && entry.img) {
+            drawProjectedQuad(entry.img, 0, 0, TILE_SIZE, TILE_SIZE, q0, q1, q2, q3);
+            drew = true;
+          }
           if (!drew) {
-            let fallbackDrew = false;
-            for (let dz = 1; dz <= 3 && !fallbackDrew; dz++) {
+            for (let dz = 1; dz <= 3; dz++) {
               const pz = z - dz; if (pz < 1) break;
               const factor = 1 << dz, pMax = 1 << pz;
               const pwx = ((Math.floor(tx / factor) % pMax) + pMax) % pMax, pty = Math.floor(ty / factor);
@@ -1427,66 +1482,70 @@
               const pEntry = tileCache.get(`${pz}/${pwx}/${pty}`) || (dz === 1 && isOnline ? getCartoTile(pz, pwx, pty) : null);
               if (pEntry && pEntry.loaded && pEntry.img) {
                 const subSpan = TILE_SIZE / factor;
-                ctx.drawImage(pEntry.img, (((tx % factor) + factor) % factor) * subSpan, (((ty % factor) + factor) % factor) * subSpan, subSpan, subSpan, dx, dy, dw, dh);
-                fallbackDrew = true;
+                const sx = (((tx % factor) + factor) % factor) * subSpan;
+                const sy = (((ty % factor) + factor) % factor) * subSpan;
+                drawProjectedQuad(pEntry.img, sx, sy, subSpan, subSpan, q0, q1, q2, q3);
+                break;
               }
             }
           }
         }
       }
 
-      // 3) Sanitized 3D building massing
+      // 3) Projected 3D massing blocks
       if (showBuildings3D && viewPitchDeg > 8 && zoomLevel >= 1.35) {
         const pitchRatio = Math.min(1, (viewPitchDeg - 8) / 52);
-        const block = TILE_SIZE * tileScale;
-        const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
-        const sy = ((pivotY - (centerWorld.y * tileScale) % block) % block + block) % block;
+        const block = TILE_SIZE * 0.5;
+        const bx0 = Math.floor((centerWorld.x - 900) / block) * block;
+        const by0 = Math.floor((centerWorld.y - 900) / block) * block;
         ctx.save();
-        for (let gy = sy - block; gy < r.height + block; gy += block) {
-          for (let gx = sx - block; gx < r.width + block; gx += block) {
-            const hash = Math.abs(Math.sin(Math.round((gx - sx) / block) * 12.9898 + Math.round((gy - sy) / block) * 78.233)) % 1;
-            if (hash < 0.45) continue;
-            const pad = Math.max(24, block * 0.28);
-            const bw = Math.max(12, block - pad * 2), bh = Math.max(12, block - pad * 2);
-            const bx = gx + pad, by = gy + pad;
+        for (let gy = by0; gy <= centerWorld.y + 900; gy += block) {
+          for (let gx = bx0; gx <= centerWorld.x + 900; gx += block) {
+            const hash = Math.abs(Math.sin(Math.round(gx / block) * 12.9898 + Math.round(gy / block) * 78.233)) % 1;
+            if (hash < 0.55) continue;
+            const pad = block * 0.28;
+            const p0 = projectGroundPoint(gx + pad, gy + pad);
+            const p1 = projectGroundPoint(gx + block - pad, gy + pad);
+            const p2 = projectGroundPoint(gx + block - pad, gy + block - pad);
+            const p3 = projectGroundPoint(gx + pad, gy + block - pad);
             const h = (6 + hash * 16) * pitchRatio;
-            ctx.fillStyle = "rgba(30, 58, 110, 0.22)";
-            ctx.fillRect(bx, by - h, bw, bh);
-            ctx.strokeStyle = "rgba(147, 197, 253, 0.22)";
-            ctx.lineWidth = 1;
-            ctx.strokeRect(bx, by - h, bw, bh);
+            ctx.fillStyle = "rgba(30, 58, 110, 0.24)";
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y - h); ctx.lineTo(p1.x, p1.y - h); ctx.lineTo(p2.x, p2.y - h); ctx.lineTo(p3.x, p3.y - h);
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = "rgba(147, 197, 253, 0.24)"; ctx.lineWidth = 1; ctx.stroke();
           }
         }
         ctx.restore();
       }
 
-      // 4) Route polyline + destination pin
+      // 4) Route polyline + destination pin projected in 360°
       if (coords) {
         ctx.save();
         ctx.strokeStyle = "rgba(59, 130, 246, 0.45)"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round";
         ctx.beginPath();
-        coords.forEach(([lon, lat], i) => {
-          const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale, py = pivotY + (wp.y - centerWorld.y) * tileScale;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        });
+        for (let i = 0; i < coords.length; i++) {
+          const wp = lonLatToWorldPx(coords[i][0], coords[i][1], z);
+          const pt = projectGroundPoint(wp.x, wp.y);
+          if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+        }
         ctx.stroke();
 
         ctx.strokeStyle = "#60a5fa"; ctx.lineWidth = 5.5; ctx.beginPath();
         let started = false;
         for (let i = 0; i < coords.length; i++) {
           if ((routeCumDistM[i] || 0) < routeDistanceM) continue;
-          const [lon, lat] = coords[i];
-          const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale, py = pivotY + (wp.y - centerWorld.y) * tileScale;
-          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+          const wp = lonLatToWorldPx(coords[i][0], coords[i][1], z);
+          const pt = projectGroundPoint(wp.x, wp.y);
+          if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
         }
         ctx.stroke();
 
         const [destLon, destLat] = coords[coords.length - 1];
         const destWp = lonLatToWorldPx(destLon, destLat, z);
+        const destPt = projectGroundPoint(destWp.x, destWp.y);
         ctx.fillStyle = "#f59e0b"; ctx.beginPath();
-        ctx.arc(cx + (destWp.x - centerWorld.x) * tileScale, pivotY + (destWp.y - centerWorld.y) * tileScale, 8, 0, Math.PI * 2);
+        ctx.arc(destPt.x, destPt.y, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
@@ -1515,15 +1574,14 @@
         ctx.fillStyle = "#f59e0b";
         poiMarkers.forEach((p) => {
           const wp = lonLatToWorldPx(p.lon, p.lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale, py = pivotY + (wp.y - centerWorld.y) * tileScale;
+          const pt = projectGroundPoint(wp.x, wp.y);
           ctx.beginPath();
-          ctx.arc(px, py, 6, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
           ctx.fill();
         });
       }
-      ctx.restore();
 
-      // v40: Horizon fade stays anchored to screen north (unrotated in canvas space)
+      // v41: Horizon fade stays anchored to screen north (unrotated in canvas space)
       if (viewPitchDeg > 4) {
         const horizonAlpha = Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2);
         const hGrad = ctx.createLinearGradient(0, 0, 0, Math.max(40, pivotY * 0.62));
@@ -1553,7 +1611,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v40)"))
+          .then(() => log("Service Worker active (bk2-hud-v41)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1799,7 +1857,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v40",
+      version: "v41",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
