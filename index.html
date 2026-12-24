@@ -344,7 +344,6 @@
         </div>
 
         <div class="map-rail" aria-label="Map Controls">
-          <button id="btn-nav" class="map-btn" type="button">NAV</button>
           <button id="btn-search" class="map-btn" type="button">SRCH</button>
           <button id="btn-zoom-in" class="map-btn" type="button">Z+</button>
           <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
@@ -624,8 +623,17 @@
 
     // Navigation, Route-Following Physics & Offline Corridor Synthesizer
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
-    let zoomLevel = 1.0;
+    let zoomLevel = 1.35;
     let panOffsetPx = { x: 0, y: 0 };
+    let viewPitchDeg = 0;      // 0 = top-down 2D, up to 62 = tilted 3D HUD view
+    let viewYawDeg = 0;        // manual 1-finger yaw offset in degrees
+    let gestureMode = "NONE";  // NONE | TILT | PINCH
+    let activePointers = new Map();
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1.35;
+    let lastTapTs = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
     let isDraggingMap = false;
     let dragStart = { x: 0, y: 0 };
     let dragBase = { x: 0, y: 0 };
@@ -1061,37 +1069,113 @@
     resizeCanvas();
 
     canvas.style.touchAction = "none";
+    function getPinchDistance() {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+
     canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { canvas.setPointerCapture?.(e.pointerId); } catch {}
+
+      if (activePointers.size >= 2) {
+        gestureMode = "PINCH";
+        isDraggingMap = false;
+        pinchStartDist = Math.max(12, getPinchDistance());
+        pinchStartZoom = zoomLevel;
+        return;
+      }
+
+      // Double-tap zoom in/out toggle on touch/pointer
+      const now = performance.now();
+      const dt = now - lastTapTs;
+      const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
+      if (dt > 40 && dt < 320 && dist < 36) {
+        zoomLevel = zoomLevel < 1.8 ? Math.min(2.5, +(zoomLevel + 0.65).toFixed(2)) : 1.35;
+        panOffsetPx = { x: 0, y: 0 };
+        log(`Double-tap zoom: ${zoomLevel.toFixed(2)}x`);
+        lastTapTs = 0;
+      } else {
+        lastTapTs = now;
+        lastTapX = e.clientX;
+        lastTapY = e.clientY;
+      }
+
+      gestureMode = "TILT";
       isDraggingMap = true;
       dragStart = { x: e.clientX, y: e.clientY };
-      dragBase = { ...panOffsetPx };
-      try { canvas.setPointerCapture?.(e.pointerId); } catch {}
+      dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
     });
+
     canvas.addEventListener("pointermove", (e) => {
-      if (!isDraggingMap) return;
-      panOffsetPx.x = dragBase.x + (e.clientX - dragStart.x);
-      panOffsetPx.y = dragBase.y + (e.clientY - dragStart.y);
-      $("btn-center").classList.remove("active");
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        gestureMode = "PINCH";
+        const d = getPinchDistance();
+        if (pinchStartDist > 10 && d > 10) {
+          zoomLevel = Math.max(0.5, Math.min(2.5, +(pinchStartZoom * (d / pinchStartDist)).toFixed(2)));
+        }
+        return;
+      }
+
+      if (!isDraggingMap || gestureMode !== "TILT") return;
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      // 1-finger touch/scroll adjusts 3D view pitch (vertical) and yaw (horizontal)
+      viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - dy * 0.28).toFixed(1)));
+      viewYawDeg = Math.round(((dragBase.yaw + dx * 0.45) % 360 + 360) % 360);
+      $("btn-center")?.classList.remove("active");
     });
+
     const endDrag = (e) => {
-      if (!isDraggingMap) return;
-      isDraggingMap = false;
+      activePointers.delete(e.pointerId);
       try { canvas.releasePointerCapture?.(e.pointerId); } catch {}
+      if (activePointers.size >= 2) {
+        gestureMode = "PINCH";
+        pinchStartDist = Math.max(12, getPinchDistance());
+        pinchStartZoom = zoomLevel;
+      } else if (activePointers.size === 1) {
+        const rem = Array.from(activePointers.values())[0];
+        gestureMode = "TILT";
+        isDraggingMap = true;
+        dragStart = { x: rem.x, y: rem.y };
+        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+      } else {
+        isDraggingMap = false;
+        gestureMode = "NONE";
+      }
     };
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
+
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.15 : -0.15;
-      zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + delta).toFixed(2)));
+      if (e.ctrlKey || e.metaKey) {
+        const delta = e.deltaY < 0 ? 0.15 : -0.15;
+        zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + delta).toFixed(2)));
+      } else {
+        // 1-finger trackpad/mouse scroll tilts 3D view angle; Shift+scroll rotates yaw
+        if (e.shiftKey) {
+          viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
+        } else {
+          viewPitchDeg = Math.max(0, Math.min(62, +(viewPitchDeg + (e.deltaY < 0 ? 5 : -5)).toFixed(1)));
+        }
+        $("btn-center")?.classList.remove("active");
+      }
     }, { passive: false });
 
-    function drawCoupe(cx, cy, headingDeg, now = 0) {
+    function drawCoupe(cx, cy, headingDeg, now = 0, pitchDeg = 0) {
       const pulse = 0.82 + 0.18 * Math.sin(now * 0.006);
       const bob = routeSimActive || demoOn ? Math.sin(now * 0.024) * 1.0 : 0;
+      const pitchFactor = Math.max(0.45, Math.cos((pitchDeg * Math.PI) / 180));
+      const lift3d = (pitchDeg / 62) * 10;
       ctx.save();
       ctx.translate(cx, cy + bob);
+      ctx.scale(1, pitchFactor);
       ctx.rotate((headingDeg * Math.PI) / 180);
 
       // Headlight beams
@@ -1135,6 +1219,13 @@
       ctx.beginPath();
       ctx.roundRect(-12, -7, 24, 28, 6);
       ctx.fill();
+      if (pitchDeg > 4) {
+        // Simple 3D extruded roof & side-pillar highlight
+        ctx.fillStyle = "rgba(147, 197, 253, 0.22)";
+        ctx.beginPath();
+        ctx.roundRect(-10, -12 - lift3d * 0.45, 20, 24, 5);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -1155,6 +1246,9 @@
 
       const cx = r.width / 2;
       const cy = r.height / 2 + 12;
+      const pitchRad = (viewPitchDeg * Math.PI) / 180;
+      const pitchScaleY = Math.max(0.46, Math.cos(pitchRad));
+      const horizonShiftY = (viewPitchDeg / 62) * (r.height * 0.14);
 
       let centerLon = liveGps.lon;
       let centerLat = liveGps.lat;
@@ -1197,7 +1291,7 @@
         }
       }
 
-      const zFloat = Math.max(3, Math.min(18, 14 + Math.log2(Math.max(0.25, zoomLevel))));
+      const zFloat = Math.max(3, Math.min(18, 14.45 + Math.log2(Math.max(0.25, zoomLevel))));
       const z = Math.round(zFloat);
       const tileScale = Math.pow(2, zFloat - z);
 
@@ -1206,29 +1300,46 @@
         x: baseWorld.x - panOffsetPx.x / tileScale,
         y: baseWorld.y - panOffsetPx.y / tileScale
       };
-      const minTileX = Math.floor((centerWorld.x - (r.width / 2) / tileScale) / TILE_SIZE);
-      const maxTileX = Math.floor((centerWorld.x + (r.width / 2) / tileScale) / TILE_SIZE);
-      const minTileY = Math.floor((centerWorld.y - (r.height / 2) / tileScale) / TILE_SIZE);
-      const maxTileY = Math.floor((centerWorld.y + (r.height / 2) / tileScale) / TILE_SIZE);
+      const overdrawPx = 192;
+      const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+      const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+      const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+      const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+
+      // World 3D camera transform (pitch foreshortening + manual yaw rotation around car pivot)
+      const pivotY = cy + horizonShiftY;
+      ctx.save();
+      ctx.translate(cx, pivotY);
+      ctx.scale(1, pitchScaleY);
+      ctx.rotate((viewYawDeg * Math.PI) / 180);
+      ctx.translate(-cx, -pivotY);
 
       // 1) Base offline vector grid + Wasatch Front corridors (prevents blank strips on partial/offline zoom)
       ctx.save();
       const block = TILE_SIZE * tileScale;
-      const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
-      const sy = ((cy - (centerWorld.y * tileScale) % block) % block + block) % block;
+      const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
+      const sy = ((pivotY - panOffsetPx.y - (centerWorld.y * tileScale) % block) % block + block) % block;
       ctx.fillStyle = "#0a162a";
+      const extrudeH = (viewPitchDeg / 62) * 18;
       for (let x = sx - block; x < r.width + block; x += block) {
         for (let y = sy - block; y < r.height + block; y += block) {
-          ctx.fillRect(x + 8, y + 8, Math.max(0, block - 16), Math.max(0, block - 16));
+          const bw = Math.max(0, block - 18);
+          const bh = Math.max(0, block - 18);
+          if (extrudeH > 1) {
+            ctx.fillStyle = "rgba(15, 29, 54, 0.85)";
+            ctx.fillRect(x + 9, y + 9 - extrudeH, bw, bh);
+          }
+          ctx.fillStyle = "#0a162a";
+          ctx.fillRect(x + 9, y + 9, bw, bh);
         }
       }
       ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
       ctx.lineWidth = 1.6;
       for (let x = sx; x < r.width; x += block / 2) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, r.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, -r.height); ctx.lineTo(x, r.height * 2); ctx.stroke();
       }
       for (let y = sy; y < r.height; y += block / 2) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-r.width, y); ctx.lineTo(r.width * 2, y); ctx.stroke();
       }
       OFFLINE_CORRIDORS.forEach((cor) => {
         ctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.65)" : "rgba(59, 130, 246, 0.58)";
@@ -1236,8 +1347,8 @@
         ctx.beginPath();
         cor.pts.forEach(([lat, lon], i) => {
           const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale;
-          const py = cy + (wp.y - centerWorld.y) * tileScale;
+          const px = cx - panOffsetPx.x + (wp.x - centerWorld.x) * tileScale;
+          const py = pivotY - panOffsetPx.y + (wp.y - centerWorld.y) * tileScale;
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         });
         ctx.stroke();
@@ -1247,8 +1358,8 @@
       // 2) Parent-tile overzoom fallback (z-1 and z-2) so zooming never blanks out
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
-          const dx = cx + (tx * TILE_SIZE - centerWorld.x) * tileScale;
-          const dy = cy + (ty * TILE_SIZE - centerWorld.y) * tileScale;
+          const dx = cx - panOffsetPx.x + (tx * TILE_SIZE - centerWorld.x) * tileScale;
+          const dy = pivotY - panOffsetPx.y + (ty * TILE_SIZE - centerWorld.y) * tileScale;
           const dw = TILE_SIZE * tileScale + 0.6;
           const dh = TILE_SIZE * tileScale + 0.6;
           const entry = getCartoTile(z, tx, ty);
@@ -1258,7 +1369,6 @@
             drew = true;
           }
           if (!drew) {
-            // Try ancestor tiles (z-1, z-2, z-3) for smooth zoom-in fallback
             let fallbackDrew = false;
             for (let dz = 1; dz <= 3 && !fallbackDrew; dz++) {
               const pz = z - dz;
@@ -1280,7 +1390,6 @@
                 fallbackDrew = true;
               }
             }
-            // Try child tiles (z+1) for smooth zoom-out fallback
             if (!fallbackDrew && z < 18) {
               const cz = z + 1;
               const cMax = 1 << cz;
@@ -1303,6 +1412,8 @@
 
       // Active Route polyline + remaining highlight + destination pin
       if (coords) {
+        const mapOx = cx - panOffsetPx.x;
+        const mapOy = pivotY - panOffsetPx.y;
         ctx.save();
         ctx.strokeStyle = "rgba(59, 130, 246, 0.45)";
         ctx.lineWidth = 8;
@@ -1311,13 +1422,12 @@
         ctx.beginPath();
         coords.forEach(([lon, lat], i) => {
           const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale;
-          const py = cy + (wp.y - centerWorld.y) * tileScale;
+          const px = mapOx + (wp.x - centerWorld.x) * tileScale;
+          const py = mapOy + (wp.y - centerWorld.y) * tileScale;
           if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         });
         ctx.stroke();
 
-        // Active ahead-of-car route glow
         ctx.strokeStyle = "#60a5fa";
         ctx.lineWidth = 5.5;
         ctx.beginPath();
@@ -1326,8 +1436,8 @@
           if ((routeCumDistM[i] || 0) < routeDistanceM) continue;
           const [lon, lat] = coords[i];
           const wp = lonLatToWorldPx(lon, lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale;
-          const py = cy + (wp.y - centerWorld.y) * tileScale;
+          const px = mapOx + (wp.x - centerWorld.x) * tileScale;
+          const py = mapOy + (wp.y - centerWorld.y) * tileScale;
           if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
         }
         ctx.stroke();
@@ -1336,7 +1446,7 @@
         const destWp = lonLatToWorldPx(destLon, destLat, z);
         ctx.fillStyle = "#f59e0b";
         ctx.beginPath();
-        ctx.arc(cx + (destWp.x - centerWorld.x) * tileScale, cy + (destWp.y - centerWorld.y) * tileScale, 8, 0, Math.PI * 2);
+        ctx.arc(mapOx + (destWp.x - centerWorld.x) * tileScale, mapOy + (destWp.y - centerWorld.y) * tileScale, 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
@@ -1362,18 +1472,23 @@
       }
 
       if (showPoi && poiMarkers.length) {
+        const mapOx = cx - panOffsetPx.x;
+        const mapOy = pivotY - panOffsetPx.y;
         ctx.fillStyle = "#f59e0b";
         poiMarkers.forEach((p) => {
           const wp = lonLatToWorldPx(p.lon, p.lat, z);
-          const px = cx + (wp.x - centerWorld.x) * tileScale;
-          const py = cy + (wp.y - centerWorld.y) * tileScale;
+          const px = mapOx + (wp.x - centerWorld.x) * tileScale;
+          const py = mapOy + (wp.y - centerWorld.y) * tileScale;
           ctx.beginPath();
           ctx.arc(px, py, 6, 0, Math.PI * 2);
           ctx.fill();
         });
       }
+      ctx.restore(); // end 3D world transform
 
-      drawCoupe(cx + panOffsetPx.x, cy + panOffsetPx.y, carHeading, now);
+      // Adjust car visual angle relative to manual yaw so heading stays consistent
+      const adjustedCarHeading = ((carHeading - viewYawDeg) % 360 + 360) % 360;
+      drawCoupe(cx + panOffsetPx.x, pivotY + panOffsetPx.y, adjustedCarHeading, now, viewPitchDeg);
 
       if (demoOn) {
         const elapsed = ((now - demoStart) / 1000) % 9.8;
@@ -1395,7 +1510,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v26)"))
+          .then(() => log("Service Worker active (bk2-hud-v28)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1706,8 +1821,10 @@
       bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
       bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
       bind("btn-center", () => {
-        zoomLevel = 1.0;
+        zoomLevel = 1.35;
         panOffsetPx = { x: 0, y: 0 };
+        viewPitchDeg = 0;
+        viewYawDeg = 0;
         routeSimActive = false;
         $("aa-sim-route").textContent = "Sim Drive";
         $("btn-center")?.classList.add("active");
