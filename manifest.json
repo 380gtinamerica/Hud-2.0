@@ -1,0 +1,31 @@
+{
+  "name": "BK2 Genesis Coupe 380GT HUD",
+  "short_name": "BK2 HUD",
+  "description": "OEM+ Cobalt PWA telemetry HUD, navigation, and media controller for the 2013 Hyundai Genesis Coupe 380GT.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#060b14",
+  "theme_color": "#060b14",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
