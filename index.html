@@ -1333,7 +1333,7 @@
 
       const cx = r.width / 2, cy = r.height * 0.64;
       const pitchRad = (viewPitchDeg * Math.PI) / 180;
-      const pitchScaleY = Math.max(0.44, Math.cos(pitchRad));
+      const pitchScaleY = Math.max(0.48, Math.cos(pitchRad));
       const horizonShiftY = -(viewPitchDeg / 62) * (r.height * 0.08);
       const pivotY = cy + horizonShiftY;
 
@@ -1372,13 +1372,13 @@
       const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
       const centerWorld = { x: baseWorld.x, y: baseWorld.y };
 
-      // v44: Cockpit-hood perspective + centroid-dilated affine triangle mesh
+      // v45: Bulletproof non-folding ground projection + scratch-normalized triangle mesh
       const viewYawRad = (viewYawDeg * Math.PI) / 180;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
       const cosYaw = Math.cos(courseYawRad);
       const sinYaw = Math.sin(courseYawRad);
-      const tiltStrength = Math.sin(pitchRad);
-      const camDist = Math.max(260, r.height * 0.92);
+      const tiltStrength = Math.sin(pitchRad) * 0.45;
+      const camDist = Math.max(340, r.height * 1.15);
 
       const fwdX = Math.sin(viewYawRad);
       const fwdY = -Math.cos(viewYawRad);
@@ -1395,7 +1395,7 @@
         const alongRight = gx * rightX + gy * rightY;
         const alongFwd = gx * fwdX + gy * fwdY;
 
-        const depth = Math.max(0.28, 1 - (-alongFwd * tiltStrength) / camDist);
+        const depth = Math.max(0.42, 1 - (-alongFwd * tiltStrength) / camDist);
         const projRight = alongRight / depth;
         const projFwd = (alongFwd * pitchScaleY) / depth;
 
@@ -1447,16 +1447,26 @@
       });
       ctx.restore();
 
-      // 2) Cartographic tiles warped via centroid-dilated affine triangle mesh
+      // 2) Cartographic tiles warped via normalized scratch-canvas affine triangle mesh
       const overdrawPx = 220;
       const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
-      function drawAffineTriangle(img, sx, sy, sw, sh, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
+      const tileScratch = frame._tileScratch || (frame._tileScratch = document.createElement("canvas"));
+      if (tileScratch.width !== TILE_SIZE || tileScratch.height !== TILE_SIZE) {
+        tileScratch.width = TILE_SIZE;
+        tileScratch.height = TILE_SIZE;
+      }
+      const tctx = tileScratch.getContext("2d");
+
+      function drawAffineTriangle(img, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
         const denom = u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1);
         if (Math.abs(denom) < 1e-6) return;
+
+        const area2 = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+        if (Math.abs(area2) < 0.5) return;
 
         const a = (x0 * (v1 - v2) + x1 * (v2 - v0) + x2 * (v0 - v1)) / denom;
         const b = (y0 * (v1 - v2) + y1 * (v2 - v0) + y2 * (v0 - v1)) / denom;
@@ -1467,7 +1477,7 @@
 
         const cxTri = (x0 + x1 + x2) / 3;
         const cyTri = (y0 + y1 + y2) / 3;
-        const bleedPx = 1.25;
+        const bleedPx = 1.6;
         const dilate = (x, y) => {
           const dx = x - cxTri;
           const dy = y - cyTri;
@@ -1487,69 +1497,75 @@
         ctx.clip();
 
         ctx.transform(a, b, c, d, e, f);
-        ctx.drawImage(img, sx, sy, sw, sh, -0.5, -0.5, sw + 1, sh + 1);
+        ctx.drawImage(img, 0, 0);
         ctx.restore();
       }
 
-      function drawProjectedTileMesh(img, sx, sy, sw, sh, tx, ty, gridN = 3) {
+      const meshGridN = viewPitchDeg > 25 ? 4 : 3;
+      const vertCache = new Map();
+      function getTileVerts(tx, ty) {
+        const k = `${tx},${ty}`;
+        if (vertCache.has(k)) return vertCache.get(k);
         const x0 = tx * TILE_SIZE;
         const y0 = ty * TILE_SIZE;
-        const verts = Array.from({ length: gridN + 1 }, (_, gy) =>
-          Array.from({ length: gridN + 1 }, (__, gx) => {
-            const fx = gx / gridN;
-            const fy = gy / gridN;
-            return {
-              u: fx * sw,
-              v: fy * sh,
+        const verts = new Array(meshGridN + 1);
+        for (let gy = 0; gy <= meshGridN; gy++) {
+          const row = new Array(meshGridN + 1);
+          const fy = gy / meshGridN;
+          for (let gx = 0; gx <= meshGridN; gx++) {
+            const fx = gx / meshGridN;
+            row[gx] = {
+              u: fx * TILE_SIZE,
+              v: fy * TILE_SIZE,
               pt: projectGroundPoint(x0 + fx * TILE_SIZE, y0 + fy * TILE_SIZE)
             };
-          })
-        );
+          }
+          verts[gy] = row;
+        }
+        vertCache.set(k, verts);
+        return verts;
+      }
 
-        for (let gy = 0; gy < gridN; gy++) {
-          for (let gx = 0; gx < gridN; gx++) {
+      function drawTileSourceMesh(srcImg, sx, sy, sw, sh, tx, ty) {
+        tctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        tctx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, TILE_SIZE, TILE_SIZE);
+
+        const verts = getTileVerts(tx, ty);
+        for (let gy = 0; gy < meshGridN; gy++) {
+          for (let gx = 0; gx < meshGridN; gx++) {
             const a = verts[gy][gx];
             const b = verts[gy][gx + 1];
             const c = verts[gy + 1][gx + 1];
             const d = verts[gy + 1][gx];
 
-            drawAffineTriangle(
-              img, sx, sy, sw, sh,
-              a.u, a.v, b.u, b.v, c.u, c.v,
-              a.pt.x, a.pt.y, b.pt.x, b.pt.y, c.pt.x, c.pt.y
-            );
-            drawAffineTriangle(
-              img, sx, sy, sw, sh,
-              a.u, a.v, c.u, c.v, d.u, d.v,
-              a.pt.x, a.pt.y, c.pt.x, c.pt.y, d.pt.x, d.pt.y
-            );
+            drawAffineTriangle(tileScratch, a.u, a.v, b.u, b.v, c.u, c.v, a.pt.x, a.pt.y, b.pt.x, b.pt.y, c.pt.x, b.pt.y);
+            drawAffineTriangle(tileScratch, a.u, a.v, c.u, c.v, d.u, d.v, a.pt.x, a.pt.y, c.pt.x, c.pt.y, d.pt.x, d.pt.y);
           }
         }
       }
 
-      const meshGridN = viewPitchDeg > 35 ? 4 : (viewPitchDeg > 12 ? 3 : 2);
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
           const entry = getCartoTile(z, tx, ty);
-          let drew = false;
           if (entry && entry.loaded && entry.img) {
-            drawProjectedTileMesh(entry.img, 0, 0, TILE_SIZE, TILE_SIZE, tx, ty, meshGridN);
-            drew = true;
+            drawTileSourceMesh(entry.img, 0, 0, entry.img.width || TILE_SIZE, entry.img.height || TILE_SIZE, tx, ty);
+            continue;
           }
-          if (!drew) {
-            for (let dz = 1; dz <= 3; dz++) {
-              const pz = z - dz; if (pz < 1) break;
-              const factor = 1 << dz, pMax = 1 << pz;
-              const pwx = ((Math.floor(tx / factor) % pMax) + pMax) % pMax, pty = Math.floor(ty / factor);
-              if (pty < 0 || pty >= pMax) continue;
-              const pEntry = tileCache.get(`${pz}/${pwx}/${pty}`) || (dz === 1 && isOnline ? getCartoTile(pz, pwx, pty) : null);
-              if (pEntry && pEntry.loaded && pEntry.img) {
-                const subSpan = TILE_SIZE / factor;
-                const sx = (((tx % factor) + factor) % factor) * subSpan;
-                const sy = (((ty % factor) + factor) % factor) * subSpan;
-                drawProjectedTileMesh(pEntry.img, sx, sy, subSpan, subSpan, tx, ty, meshGridN);
-                break;
-              }
+          for (let dz = 1; dz <= 3; dz++) {
+            const pz = z - dz; if (pz < 1) break;
+            const factor = 1 << dz, pMax = 1 << pz;
+            const pwx = ((Math.floor(tx / factor) % pMax) + pMax) % pMax, pty = Math.floor(ty / factor);
+            if (pty < 0 || pty >= pMax) continue;
+            const pEntry = tileCache.get(`${pz}/${pwx}/${pty}`) || (dz === 1 && isOnline ? getCartoTile(pz, pwx, pty) : null);
+            if (pEntry && pEntry.loaded && pEntry.img) {
+              const iw = pEntry.img.width || TILE_SIZE;
+              const ih = pEntry.img.height || TILE_SIZE;
+              const subW = iw / factor;
+              const subH = ih / factor;
+              const sx = (((tx % factor) + factor) % factor) * subW;
+              const sy = (((ty % factor) + factor) % factor) * subH;
+              drawTileSourceMesh(pEntry.img, sx, sy, subW, subH, tx, ty);
+              break;
             }
           }
         }
@@ -1674,7 +1690,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v44)"))
+          .then(() => log("Service Worker active (bk2-hud-v45)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1920,7 +1936,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v44",
+      version: "v45",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
