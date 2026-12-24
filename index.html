@@ -1,509 +1,1838 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#070d16" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060b14" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="./manifest.json" />
-  <title>BK2 Genesis Coupe 380GT — HUD 2.1-rc3</title>
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>BK2 Genesis Coupe 380GT HUD</title>
   <style>
     :root {
-      --bg: #070d16;
-      --panel: rgba(12, 22, 38, 0.9);
-      --border: rgba(118, 169, 232, 0.25);
-      --text: #e8f1ff;
-      --muted: #8aa4c7;
-      --accent: #38bdf8;
-      --ok: #10b981;
+      --bg: #060b14;
+      --panel: #0c1526;
+      --panel-2: #101d34;
+      --border: rgba(77, 163, 255, 0.24);
+      --cobalt: #3b82f6;
+      --ice: #93c5fd;
+      --amber: #f59e0b;
+      --eco: #22c55e;
+      --warn: #f97316;
       --danger: #ef4444;
+      --text: #e6f0ff;
+      --muted: #8fa6c9;
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      width: 100%;
-      height: 100%;
+      margin: 0; padding: 0;
+      width: 100vw; height: 100dvh;
+      overflow: hidden;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      overflow: hidden;
     }
-    .hud {
+    .hud-shell {
       display: grid;
-      grid-template-rows: 48px 1fr;
-      gap: 8px;
-      padding: 8px;
-      height: 100%;
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 0 12px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 13px;
-    }
-    .badges { display: flex; gap: 8px; align-items: center; }
-    .badge {
-      padding: 3px 8px;
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 11px;
-      background: rgba(255, 255, 255, 0.08);
-    }
-    .badge.ok { color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.4); }
-    .btn {
-      background: rgba(255, 255, 255, 0.07);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn.active { border-color: var(--accent); color: var(--accent); }
-    .grid {
-      display: grid;
-      grid-template-columns: 230px 1fr 240px;
-      gap: 8px;
-      min-height: 0;
-    }
-    .col { display: grid; gap: 8px; min-height: 0; }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .label {
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      text-transform: uppercase;
-    }
-    .val { font-size: 32px; font-weight: 700; line-height: 1.05; }
-    .unit { font-size: 14px; color: var(--muted); margin-left: 4px; }
-    .card.alert { border-color: rgba(239, 68, 68, 0.65); }
-    .map-wrap {
-      position: relative;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: #101926;
-      touch-action: none;
-    }
-    #map { width: 100%; height: 100%; touch-action: none; }
-    .nav-pill {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      z-index: 4;
-      background: rgba(9, 17, 30, 0.88);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
-      pointer-events: none;
-      font-size: 12px;
-    }
-    .speed-pill {
-      position: absolute;
-      bottom: 12px;
-      left: 12px;
-      z-index: 4;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: rgba(9, 17, 30, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px 14px;
-      pointer-events: none;
-    }
-    .speed-num { font-size: 34px; font-weight: 800; }
-    .limit {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      background: #fff;
-      color: #111;
-      border: 4px solid #dc2626;
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 13px;
-    }
-    .map-controls {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      z-index: 5;
-      display: flex;
-      flex-direction: column;
+      grid-template-rows: 44px 1fr;
+      width: 100vw; height: 100dvh;
+      padding: 6px;
       gap: 6px;
     }
-    .map-controls .btn {
-      width: 52px;
-      text-align: center;
-      background: rgba(9, 17, 30, 0.9);
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0 12px;
     }
-    .gesture-hud {
-      position: absolute;
-      bottom: 12px;
-      right: 12px;
-      z-index: 4;
-      background: rgba(9, 17, 30, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 4px 8px;
-      font-size: 11px;
-      color: var(--muted);
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; font-size: 0.88rem; }
+    .badge { padding: 2px 8px; border-radius: 6px; background: rgba(59,130,246,0.18); border: 1px solid rgba(147,197,253,0.35); color: var(--ice); }
+    .clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.98rem; color: var(--ice); font-weight: 600; }
+    .top-actions { display: flex; gap: 6px; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 9px; font-size: 0.74rem; font-weight: 700; cursor: pointer;
+    }
+    .btn.active { border-color: var(--cobalt); box-shadow: 0 0 10px rgba(59,130,246,0.45); color: var(--ice); }
+
+    /* Locked 3-column landscape geometry */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 25% 1fr 24%;
+      grid-template-areas: "left map right";
+      gap: 6px;
+      min-height: 0; height: 100%;
+    }
+    .col-left  {
+      grid-area: left;
+      display: grid;
+      grid-template-rows: 108px minmax(0, 1fr) auto;
+      gap: 6px;
+      min-height: 0;
+      height: 100%;
+    }
+    .map-wrap  { grid-area: map;   position: relative; background: #07101f; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; height: 100%; touch-action: none; }
+    .col-right { grid-area: right; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+
+    .card {
+      position: relative;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between;
+      min-height: 0; overflow: hidden;
+    }
+    .label { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .val { font-size: 1.72rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    .unit { font-size: 0.72rem; color: var(--muted); margin-left: 4px; }
+    .bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .bar > i { display: block; height: 100%; width: 0%; background: var(--cobalt); transition: width 120ms linear, background 150ms ease; }
+
+    /* Dynamic RPM & TPS states */
+    .state-eco { border-color: rgba(34,197,94,0.78); box-shadow: inset 0 0 14px rgba(34,197,94,0.16); }
+    .state-eco .val { color: var(--eco); }
+    .state-eco .bar > i { background: var(--eco); }
+
+    .state-warn { border-color: rgba(249,115,22,0.85); box-shadow: inset 0 0 16px rgba(249,115,22,0.20); }
+    .state-warn .val { color: var(--warn); }
+    .state-warn .bar > i { background: var(--warn); }
+
+    .state-danger { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 18px rgba(239,68,68,0.26); }
+    .state-danger .val { color: var(--danger); }
+    .state-danger .bar > i { background: var(--danger); }
+
+    /* Left Column: Expanded Media Card with clipped album-art backdrop + live bridge */
+    .media-card { padding: 0; }
+    .media-art-bg {
+      position: absolute; inset: 0; z-index: 0;
+      background: radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%);
+      background-size: cover; background-position: center;
+      filter: blur(14px) saturate(1.25);
+      transform: scale(1.12);
+      opacity: 0.42;
       pointer-events: none;
     }
+    .media-inner {
+      position: relative; z-index: 1;
+      display: flex; flex-direction: column; justify-content: space-between;
+      height: 100%; padding: 9px 10px; gap: 6px; min-height: 0;
+      background: linear-gradient(180deg, rgba(6,11,20,0.52) 0%, rgba(6,11,20,0.86) 100%);
+    }
+    .media-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .media-now { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .media-thumb {
+      width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
+      background: #07101f url("./icon-192.png") center/cover no-repeat;
+      border: 1px solid rgba(147,197,253,0.35);
+    }
+    .media-meta { min-width: 0; }
+    .media-title { font-size: 0.84rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-artist { font-size: 0.7rem; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-src-tag { font-size: 0.6rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(16,29,52,0.9); border: 1px solid var(--border); color: var(--muted); flex-shrink: 0; }
+    .media-seek { width: 100%; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
+    .media-seek > i { display: block; height: 100%; width: 32%; background: var(--cobalt); }
+    .media-transport { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .t-btn {
+      padding: 5px 4px; border-radius: 7px; border: 1px solid var(--border);
+      background: rgba(16,29,52,0.9); color: var(--text); font-size: 0.72rem; font-weight: 800; cursor: pointer;
+    }
+    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .media-btn {
+      padding: 6px; border-radius: 7px; border: 1px solid var(--border);
+      background: rgba(16,29,52,0.92); color: var(--text); font-weight: 700; font-size: 0.72rem; cursor: pointer;
+    }
+    .media-btn.yt.on { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.45); }
+    .media-btn.sp.on { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.45); }
+    .media-sync-row { display: flex; gap: 5px; align-items: center; }
+    .media-sync-input {
+      flex: 1; min-width: 0; padding: 4px 7px; border-radius: 6px;
+      border: 1px solid var(--border); background: rgba(6,11,20,0.88);
+      color: var(--text); font-size: 0.68rem; user-select: text;
+    }
+
+    /* Compact Coolant/Oil Temp Card */
+    .temp-card { padding: 7px 9px; gap: 4px; }
+    .temp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .temp-box { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 4px 7px; }
+    .t-val { font-size: 1.08rem; font-weight: 800; color: var(--ice); font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .warmup-banner {
+      padding: 3px 7px; border-radius: 5px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fbbf24; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.03em;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .warmup-banner.ready {
+      background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.45); color: #4ade80;
+    }
+
+    .batt-card { padding: 7px 10px; }
+    .batt-card .val.batt-fault { color: var(--danger); }
+    .batt-card.batt-fault { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 16px rgba(239,68,68,0.24); }
+    .batt-card .val.batt-ok { color: var(--eco); }
+
+    /* Center Map (Android Auto style) */
+    canvas#hud-canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
+    .aa-top-banner {
+      position: absolute; left: 10px; top: 10px; max-width: calc(100% - 76px);
+      background: rgba(6, 11, 20, 0.92); border: 1px solid rgba(59,130,246,0.45);
+      border-radius: 10px; padding: 7px 12px; z-index: 6; display: none; gap: 10px; align-items: center;
+      backdrop-filter: blur(8px);
+    }
+    .aa-top-banner.active { display: flex; }
+    .aa-maneuver { font-size: 1.15rem; font-weight: 900; color: var(--amber); font-variant-numeric: tabular-nums; }
+    .aa-street { font-size: 0.84rem; font-weight: 700; color: var(--text); }
+    .aa-eta { font-size: 0.7rem; color: var(--ice); }
+
+    .map-rail {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 5px; z-index: 6;
+    }
+    .map-btn {
+      width: 46px; height: 34px; border-radius: 8px;
+      background: rgba(6, 11, 20, 0.90); color: var(--text);
+      border: 1px solid var(--border); font-size: 0.66rem; font-weight: 800;
+      letter-spacing: 0.04em; cursor: pointer; backdrop-filter: blur(6px);
+    }
+    .map-btn.active { border-color: var(--cobalt); color: var(--ice); box-shadow: 0 0 10px rgba(59,130,246,0.45); }
+
+    #speed-overlay {
+      position: absolute; left: 10px; bottom: 10px; z-index: 6;
+      display: flex; align-items: flex-end; gap: 8px;
+      background: rgba(6, 11, 20, 0.90); border: 1px solid var(--border);
+      border-radius: 10px; padding: 7px 12px; backdrop-filter: blur(6px);
+    }
+    #speed-val { font-size: 2.15rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+    .speed-limit {
+      width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #111;
+      border: 3px solid #dc2626; display: grid; place-items: center; font-weight: 900; font-size: 0.85rem;
+    }
+    .gesture-readout {
+      position: absolute; right: 64px; bottom: 10px; z-index: 6;
+      background: rgba(6, 11, 20, 0.85); border: 1px solid var(--border);
+      border-radius: 7px; padding: 4px 8px; font-size: 0.64rem; color: var(--muted);
+      pointer-events: none; font-variant-numeric: tabular-nums;
+    }
+
+    /* Android Auto Search & Route Sheet */
+    .aa-search-sheet {
+      position: absolute; left: 10px; right: 64px; bottom: 10px; z-index: 12;
+      background: rgba(12, 21, 38, 0.97); border: 1px solid rgba(59,130,246,0.5);
+      border-radius: 12px; padding: 10px; display: none; flex-direction: column; gap: 8px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.75); backdrop-filter: blur(10px);
+    }
+    .aa-search-sheet.open { display: flex; }
+    .aa-search-row { display: flex; gap: 6px; }
+    .aa-search-row input {
+      flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #060b14; color: var(--text); font-size: 0.86rem; user-select: text;
+    }
+    .aa-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+    .aa-chip {
+      padding: 4px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 700;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--ice); cursor: pointer;
+    }
+    .aa-results { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .aa-result {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 9px; border-radius: 8px; background: #07101f; border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer; text-align: left; color: var(--text);
+    }
+    .aa-result:hover { border-color: var(--cobalt); }
+    .aa-result-title { font-size: 0.8rem; font-weight: 700; }
+    .aa-result-sub { font-size: 0.68rem; color: var(--muted); }
+    .aa-route-bar {
+      display: none; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; background: rgba(59,130,246,0.16);
+      border: 1px solid rgba(147,197,253,0.35); font-size: 0.76rem;
+    }
+    .aa-route-bar.active { display: flex; }
+
+    /* Drawer */
     .drawer {
-      position: fixed;
-      inset: 64px 16px 16px 16px;
-      z-index: 20;
-      background: rgba(8, 15, 27, 0.97);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      display: none;
-      flex-direction: column;
-      gap: 8px;
+      position: fixed; top: 56px; right: 12px; width: 320px; max-height: calc(100dvh - 68px);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 40;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
     }
     .drawer.open { display: flex; }
-    pre {
-      margin: 0;
-      flex: 1;
-      overflow: auto;
-      background: #040811;
-      padding: 10px;
-      border-radius: 8px;
-      font-size: 12px;
-      color: #bae6fd;
+    .log-box {
+      flex: 1; min-height: 140px; overflow-y: auto; background: #050912;
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 8px;
+      font-family: ui-monospace, monospace; font-size: 0.72rem; color: var(--ice);
     }
   </style>
 </head>
 <body>
-  <div class="hud">
+  <div class="hud-shell">
     <header class="topbar">
-      <div style="font-weight:700;">
-        BK2 Genesis Coupe 380GT <span style="color:var(--muted);font-weight:500;">v2.1-rc3</span>
+      <div class="brand">
+        <span class="badge">BK2 Genesis Coupe 380GT</span>
+        <span id="ble-status" class="label">OBD: IDLE</span>
+        <span id="net-status" class="label" style="padding:2px 6px; border-radius:5px; border:1px solid rgba(147,197,253,0.22); color:var(--ice);">NET: CHECK</span>
       </div>
-      <div class="badges">
-        <span class="badge" id="obdStatus">OBD: IDLE</span>
-        <span class="badge ok" id="netStatus">NET: ONLINE</span>
-        <span class="badge" id="swStatus">SW: INIT</span>
-        <span id="clock">--:--:--</span>
-      </div>
-      <div class="badges">
-        <button class="btn" id="btnBle">OBD BLE</button>
-        <button class="btn" id="btnLog">LOG</button>
+      <div id="live-clock" class="clock">--:--:--</div>
+      <div class="top-actions">
+        <button id="btn-ble" class="btn">OBD BLE</button>
+        <button id="btn-log" class="btn">LOG</button>
       </div>
     </header>
 
-    <main class="grid">
-      <section class="col">
-        <div class="card" style="flex:1.4;">
-          <div class="label">Media Overlay</div>
-          <div style="font-weight:700;font-size:16px;" id="mediaTitle">No YTM Track</div>
-          <div style="color:var(--muted);font-size:12px;" id="mediaSub">Bridge / Session Ready</div>
-          <div style="display:flex;gap:8px;">
-            <button class="btn" style="flex:1;" data-media="prev">|&lt;</button>
-            <button class="btn" style="flex:1;" data-media="toggle">&gt;</button>
-            <button class="btn" style="flex:1;" data-media="next">&gt;|</button>
+    <main class="grid-3">
+      <!-- LEFT COLUMN -->
+      <section class="col-left">
+        <div class="card media-card">
+          <div id="media-art-bg" class="media-art-bg"></div>
+          <div class="media-inner" style="gap:5px; padding:7px 9px;">
+            <div class="media-head">
+              <div class="media-now">
+                <div id="media-thumb" class="media-thumb"></div>
+                <div class="media-meta">
+                  <div id="media-title" class="media-title">No YTM Track</div>
+                  <div id="media-artist" class="media-artist">Bridge / Session Idle</div>
+                </div>
+              </div>
+              <span id="media-src-tag" class="media-src-tag">IDLE</span>
+            </div>
+            <div class="media-seek"><i id="media-seek-fill"></i></div>
+            <div class="media-transport">
+              <button id="btn-media-prev" class="t-btn" type="button">⏮</button>
+              <button id="btn-media-play" class="t-btn" type="button">▶/⏸</button>
+              <button id="btn-media-next" class="t-btn" type="button">⏭</button>
+            </div>
+            <div class="media-btns" style="grid-template-columns:1fr 1fr; gap:5px;">
+              <button id="btn-yt" class="media-btn yt" type="button" style="padding:5px 6px; font-size:0.7rem;">YouTube Music</button>
+              <button id="btn-sp" class="media-btn sp" type="button" style="padding:5px 6px; font-size:0.7rem;">Spotify</button>
+            </div>
+            <div class="media-sync-row">
+              <input id="media-bridge-url" class="media-sync-input" type="text" value="http://127.0.0.1:8765/media" placeholder="Bridge URL" />
+              <button id="btn-media-sync" class="btn" type="button" style="padding:4px 7px; font-size:0.66rem;">SYNC</button>
+            </div>
           </div>
         </div>
-        <div class="card">
+
+        <div class="card temp-card">
           <div class="label">Coolant / Oil Temp</div>
-          <div style="color:var(--muted);font-size:13px;" id="tempPair">--°F / --°F</div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">Coolant</div>
+              <div id="coolant-val" class="t-val">--°F</div>
+            </div>
+            <div class="temp-box">
+              <div class="label">Oil Temp</div>
+              <div id="oil-val" class="t-val">--°F</div>
+            </div>
+          </div>
+          <div id="oil-warmup" class="warmup-banner">
+            <span id="oil-warmup-text">OIL WARM-UP (&lt;180°F)</span>
+            <span id="oil-gear-tag">GEAR --</span>
+          </div>
         </div>
-        <div class="card alert" id="battCard">
-          <div class="label">Battery Voltage <span style="float:right;color:#fca5a5;" id="busState">NO BUS</span></div>
-          <div class="val" id="battVal">0.0<span class="unit">V</span></div>
+
+        <div id="batt-card" class="card batt-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="label">Battery Voltage</span>
+            <span id="batt-status" class="label">12V BUS</span>
+          </div>
+          <div><span id="batt-val" class="val batt-fault">0.0</span><span class="unit">V</span></div>
         </div>
       </section>
 
-      <section class="map-wrap" id="mapWrap">
-        <div id="map"></div>
-        <div class="nav-pill">
-          <div style="font-weight:700;" id="navPrimary">400 ft · South 1000 West</div>
-          <div style="color:var(--muted);font-size:11px;" id="navSecondary">LIVE GPS · X=Rot Only / Y=Pitch Only</div>
+      <!-- CENTER MAP -->
+      <section class="map-wrap">
+        <canvas id="hud-canvas"></canvas>
+
+        <div id="aa-banner" class="aa-top-banner">
+          <div id="aa-maneuver" class="aa-maneuver">↗</div>
+          <div>
+            <div id="aa-street" class="aa-street">Route Ready</div>
+            <div id="aa-eta" class="aa-eta">-- min · -- mi</div>
+          </div>
         </div>
-        <div class="map-controls">
-          <button class="btn" id="btnSrch">SRCH</button>
-          <button class="btn" id="btnZoomIn">Z+</button>
-          <button class="btn" id="btnZoomOut">Z-</button>
-          <button class="btn" id="btnCenter">CTR</button>
-          <button class="btn" id="btnPoi">POI</button>
-          <button class="btn active" id="btn3d">3D</button>
+
+        <div class="map-rail" aria-label="Map Controls">
+          <button id="btn-search" class="map-btn" type="button">SRCH</button>
+          <button id="btn-zoom-in" class="map-btn" type="button">Z+</button>
+          <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
+          <button id="btn-center" class="map-btn active" type="button">CTR</button>
+          <button id="btn-poi" class="map-btn" type="button">POI</button>
+          <button id="btn-3d" class="map-btn" type="button">3D</button>
         </div>
-        <div class="speed-pill">
-          <div class="speed-num" id="speedVal">0<span class="unit">MPH</span></div>
-          <div class="limit" id="limitVal">65</div>
+
+        <div id="aa-sheet" class="aa-search-sheet">
+          <div class="aa-search-row">
+            <input id="aa-input" type="text" placeholder="Search places, addresses, or gas/coffee..." autocomplete="off" />
+            <button id="aa-search-go" class="btn active" type="button">Search</button>
+            <button id="aa-close" class="btn" type="button">✕</button>
+          </div>
+          <div class="aa-chips">
+            <button class="aa-chip" data-q="Gas station near Riverdale UT" type="button">Gas</button>
+            <button class="aa-chip" data-q="Coffee near Riverdale UT" type="button">Coffee</button>
+            <button class="aa-chip" data-q="Auto parts near Ogden UT" type="button">Auto Parts</button>
+            <button class="aa-chip" data-q="Salt Lake City UT" type="button">SLC</button>
+          </div>
+          <div id="aa-route-bar" class="aa-route-bar">
+            <span id="aa-route-summary">No active route</span>
+            <div style="display:flex; gap:6px;">
+              <button id="aa-start-route" class="btn active" type="button">Start Route</button>
+              <button id="aa-sim-route" class="btn" type="button">Sim Drive</button>
+              <button id="aa-clear-route" class="btn" type="button">Clear</button>
+            </div>
+          </div>
+          <div id="aa-results" class="aa-results"></div>
         </div>
-        <div class="gesture-hud" id="gestureHud">AXIS: IDLE · ROT 0° · PITCH 0°</div>
+
+        <div id="speed-overlay">
+          <div>
+            <span id="speed-val">0</span><span class="unit">MPH</span>
+          </div>
+          <div id="speed-limit" class="speed-limit">65</div>
+        </div>
+        <div id="gesture-readout" class="gesture-readout">AXIS: IDLE · ROT 0° · PITCH 34°</div>
       </section>
 
-      <section class="col">
-        <div class="card">
+      <!-- RIGHT COLUMN -->
+      <section class="col-right">
+        <div id="rpm-card" class="card" style="flex:1">
           <div class="label">Engine RPM</div>
-          <div class="val" id="rpmVal">0<span class="unit">RPM</span></div>
+          <div><span id="rpm-val" class="val">0</span><span class="unit">RPM</span></div>
+          <div class="bar"><i id="rpm-bar"></i></div>
         </div>
-        <div class="card">
+
+        <div id="tps-card" class="card" style="flex:1">
           <div class="label">Throttle Position</div>
-          <div class="val" id="tpsVal">0<span class="unit">%</span></div>
+          <div><span id="tps-val" class="val">0</span><span class="unit">%</span></div>
+          <div class="bar"><i id="tps-bar"></i></div>
         </div>
-        <div class="card">
+
+        <div class="card" style="flex:1">
           <div class="label">IAT / Ambient Temp</div>
-          <div style="display:flex;justify-content:space-between;">
-            <div><div class="label">IAT</div><div class="val" style="font-size:24px;" id="iatVal">0°F</div></div>
-            <div><div class="label">AMBIENT</div><div class="val" style="font-size:24px;" id="ambVal">0°F</div></div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">IAT</div>
+              <div id="iat-val" class="t-val">--°F</div>
+            </div>
+            <div class="temp-box">
+              <div class="label">Ambient</div>
+              <div id="ambient-val" class="t-val">--°F</div>
+            </div>
           </div>
         </div>
       </section>
     </main>
   </div>
 
-  <div class="drawer" id="logDrawer">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
-      <strong>HUD Audit & Diagnostic Log</strong>
-      <button class="btn" id="btnCloseLog">CLOSE</button>
+  <aside id="drawer" class="drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+      <strong>HUD Diagnostic Log</strong>
+      <div style="display:flex; gap:4px;">
+        <button id="btn-cache-area" class="btn" type="button">CACHE</button>
+        <button id="btn-demo" class="btn">DEMO: OFF</button>
+      </div>
     </div>
-    <pre id="logOutput"></pre>
-  </div>
+    <div id="log-box" class="log-box"></div>
+  </aside>
 
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script>
-    const logs = [];
-    const logOutput = document.getElementById('logOutput');
-    function logEvent(tag, payload) {
-      const entry = `[${new Date().toISOString().slice(11, 23)}] ${tag}: ${JSON.stringify(payload)}`;
-      logs.push(entry);
-      if (logs.length > 300) logs.shift();
-      logOutput.textContent = logs.join('\n');
+    const $ = (id) => document.getElementById(id);
+    const logBox = $("log-box");
+    const MAX_LOG_LINES = 180;
+    function log(msg) {
+      if (!logBox) return;
+      const ts = new Date().toTimeString().slice(0, 8);
+      const line = document.createElement("div");
+      line.textContent = `[${ts}] ${msg}`;
+      logBox.appendChild(line);
+      while (logBox.childNodes.length > MAX_LOG_LINES) {
+        logBox.removeChild(logBox.firstChild);
+      }
+      logBox.scrollTop = logBox.scrollHeight;
     }
 
-    window.HUD_EXT = window.HUD_EXT || {
-      onBleClick: null,
-      onSearchClick: null,
-      onPoiClick: null,
-      onMediaAction: null,
-      applyTelemetry(t = {}) {
-        if (t.rpm != null) document.getElementById('rpmVal').innerHTML = `${t.rpm}<span class="unit">RPM</span>`;
-        if (t.tps != null) document.getElementById('tpsVal').innerHTML = `${t.tps}<span class="unit">%</span>`;
-        if (t.speed != null) document.getElementById('speedVal').innerHTML = `${t.speed}<span class="unit">MPH</span>`;
-        if (t.batt != null) document.getElementById('battVal').innerHTML = `${Number(t.batt).toFixed(1)}<span class="unit">V</span>`;
-        if (t.iat != null) document.getElementById('iatVal').textContent = `${t.iat}°F`;
-        if (t.amb != null) document.getElementById('ambVal').textContent = `${t.amb}°F`;
-        if (t.obdStatus) document.getElementById('obdStatus').textContent = t.obdStatus;
-        if (t.busState) document.getElementById('busState').textContent = t.busState;
-      }
+    window.addEventListener("error", (ev) => log(`ERR: ${ev.message || "runtime error"}`));
+    window.addEventListener("unhandledrejection", (ev) => {
+      const reason = ev.reason?.message || String(ev.reason || "promise rejection");
+      log(`ASYNC ERR: ${reason}`);
+    });
+
+    function tickClock() {
+      const el = $("live-clock");
+      if (el) el.textContent = new Date().toLocaleTimeString([], { hour12: true });
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    let isOnline = navigator.onLine !== false;
+    function updateNetBadge() {
+      const el = $("net-status");
+      if (!el) return;
+      isOnline = navigator.onLine !== false;
+      el.textContent = isOnline ? "NET: ONLINE" : "NET: OFFLINE";
+      el.style.borderColor = isOnline ? "rgba(34,197,94,0.45)" : "rgba(245,158,11,0.65)";
+      el.style.color = isOnline ? "#4ade80" : "#fbbf24";
+    }
+    updateNetBadge();
+    window.addEventListener("online", () => { updateNetBadge(); log("Network restored — syncing tiles"); });
+    window.addEventListener("offline", () => { updateNetBadge(); log("Offline mode active — using cached & vector road engine"); });
+
+    // IndexedDB persistent store
+    const IDB_NAME = "bk2_hud_offline_db_v2";
+    try { if ("indexedDB" in window) indexedDB.deleteDatabase("bk2_hud_offline_db"); } catch {}
+    const IDB_VER = 1;
+    let idbPromise = null;
+    function openOfflineDB() {
+      if (idbPromise) return idbPromise;
+      idbPromise = new Promise((resolve) => {
+        if (!("indexedDB" in window)) return resolve(null);
+        try {
+          const req = indexedDB.open(IDB_NAME, IDB_VER);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains("tiles")) db.createObjectStore("tiles");
+            if (!db.objectStoreNames.contains("routes")) db.createObjectStore("routes");
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+      return idbPromise;
+    }
+
+    async function idbGetTileBlob(key) {
+      const db = await openOfflineDB();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction("tiles", "readonly");
+          const req = tx.objectStore("tiles").get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+
+    async function idbPutTileBlob(key, blob) {
+      const db = await openOfflineDB();
+      if (!db || !blob) return;
+      try {
+        const tx = db.transaction("tiles", "readwrite");
+        tx.objectStore("tiles").put(blob, key);
+      } catch {}
+    }
+
+    async function idbSaveRoute(routeObj) {
+      const db = await openOfflineDB();
+      if (!db || !routeObj) return;
+      try {
+        const tx = db.transaction("routes", "readwrite");
+        tx.objectStore("routes").put({ ...routeObj, savedAt: Date.now() }, "last_route");
+      } catch {}
+    }
+
+    async function idbLoadLastRoute() {
+      const db = await openOfflineDB();
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction("routes", "readonly");
+          const req = tx.objectStore("routes").get("last_route");
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+
+    $("btn-log").onclick = () => $("drawer").classList.toggle("open");
+
+    // Media bridge
+    const mediaState = {
+      title: "No YTM Track",
+      artist: "Bridge / Session Idle",
+      album: "",
+      packageName: "",
+      source: "IDLE",
+      playing: false,
+      positionMs: 0,
+      durationMs: 0,
+      artworkUrl: "",
+      updatedAt: 0
     };
 
-    const swStatus = document.getElementById('swStatus');
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', async () => {
+    function sanitizeArtworkUrl(url) {
+      if (!url || typeof url !== "string") return "";
+      const trimmed = url.trim();
+      if (/^(https?:\/\/|data:image\/(png|jpeg|jpg|webp);base64,)/i.test(trimmed)) return trimmed;
+      return "";
+    }
+
+    function renderMediaCard() {
+      const titleEl = $("media-title");
+      const artistEl = $("media-artist");
+      const tagEl = $("media-src-tag");
+      const thumbEl = $("media-thumb");
+      const bgEl = $("media-art-bg");
+      const seekEl = $("media-seek-fill");
+      const ytBtn = $("btn-yt");
+      const spBtn = $("btn-sp");
+      const playBtn = $("btn-media-play");
+
+      if (titleEl) titleEl.textContent = mediaState.title || "No YTM Track";
+      if (artistEl) {
+        const sub = mediaState.artist || "Bridge / Session Idle";
+        artistEl.textContent = mediaState.album ? `${sub} · ${mediaState.album}` : sub;
+      }
+      if (tagEl) {
+        tagEl.textContent = mediaState.playing ? (mediaState.source || "LIVE") : (mediaState.source === "IDLE" ? "IDLE" : "PAUSED");
+        tagEl.style.color = mediaState.playing ? "#4ade80" : "var(--muted)";
+      }
+      if (playBtn) playBtn.textContent = mediaState.playing ? "⏸" : "▶";
+
+      const art = sanitizeArtworkUrl(mediaState.artworkUrl);
+      if (thumbEl) thumbEl.style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : `url("./icon-192.png")`;
+      if (bgEl) {
+        bgEl.style.backgroundImage = art
+          ? `url("${art.replace(/"/g, "")}")`
+          : `radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%)`;
+      }
+      if (seekEl) {
+        const pct = mediaState.durationMs > 0
+          ? Math.max(0, Math.min(100, (mediaState.positionMs / mediaState.durationMs) * 100))
+          : (mediaState.playing ? 32 : 0);
+        seekEl.style.width = `${pct.toFixed(1)}%`;
+      }
+
+      const isYtm = /youtube\.music|ytm/i.test(mediaState.source + " " + mediaState.packageName);
+      const isSp = /spotify/i.test(mediaState.source + " " + mediaState.packageName);
+      ytBtn?.classList.toggle("on", isYtm && mediaState.playing);
+      spBtn?.classList.toggle("on", isSp && mediaState.playing);
+    }
+
+    function applyExternalMediaPayload(raw) {
+      if (!raw || typeof raw !== "object") return;
+      const payload = raw.type === "BK2_MEDIA_STATE" && raw.payload ? raw.payload : raw;
+      const pkg = String(payload.packageName || payload.package || "");
+      const title = String(payload.title || payload.track || "").trim();
+      const artist = String(payload.artist || "").trim();
+      if (title) mediaState.title = title;
+      if (artist) mediaState.artist = artist;
+      if (payload.album !== undefined) mediaState.album = String(payload.album || "");
+      if (pkg) mediaState.packageName = pkg;
+      mediaState.playing = Boolean(payload.playing ?? payload.isPlaying ?? false);
+      mediaState.positionMs = Number(payload.positionMs ?? payload.position ?? 0) || 0;
+      mediaState.durationMs = Number(payload.durationMs ?? payload.duration ?? 0) || 0;
+      if (payload.artworkUrl || payload.artwork) {
+        mediaState.artworkUrl = sanitizeArtworkUrl(payload.artworkUrl || payload.artwork);
+      }
+      mediaState.source = /youtube\.music/i.test(pkg)
+        ? "YTM"
+        : (/spotify/i.test(pkg) ? "SPOTIFY" : String(payload.source || "BRIDGE").toUpperCase());
+      mediaState.updatedAt = Date.now();
+      renderMediaCard();
+    }
+
+    window.bk2UpdateMedia = applyExternalMediaPayload;
+
+    let mediaBridgeUrl = localStorage.getItem("bk2_media_bridge_url") || "http://127.0.0.1:8765/media";
+    if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl;
+
+    async function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...opts, signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function pollMediaBridge(manual = false) {
+      if (!mediaBridgeUrl) return;
+      try {
+        const res = await fetchWithTimeout(mediaBridgeUrl, { cache: "no-store" }, 1800);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        applyExternalMediaPayload(data);
+        if (manual) log(`Media bridge synced: ${mediaState.title}`);
+      } catch (e) {
+        if (manual) log(`Media bridge offline (${e.message})`);
+      }
+    }
+
+    let mediaChannel = null;
+    if ("BroadcastChannel" in window) {
+      try {
+        mediaChannel = new BroadcastChannel("bk2_ytm_bridge");
+        mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data);
+      } catch {}
+    }
+
+    function sendMediaCommand(action) {
+      const msg = { type: "BK2_MEDIA_CMD", action, ts: Date.now() };
+      try { mediaChannel?.postMessage(msg); } catch {}
+      try { window.AndroidMediaBridge?.onMediaCommand?.(action); } catch {}
+      if (mediaBridgeUrl) {
+        const cmdUrl = mediaBridgeUrl.replace(/\/media\/?$/, "/command");
+        fetchWithTimeout(cmdUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action })
+        }, 1500).catch(() => {});
+      }
+      log(`Media cmd: ${action}`);
+    }
+
+    window.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data);
+    });
+
+    $("btn-yt").onclick = () => { log("Media: Launching YouTube Music"); window.open("https://music.youtube.com", "_blank", "noopener"); };
+    $("btn-sp").onclick = () => { log("Media: Launching Spotify"); window.open("https://open.spotify.com", "_blank", "noopener"); };
+    $("btn-media-prev").onclick = () => sendMediaCommand("PREV");
+    $("btn-media-play").onclick = () => {
+      mediaState.playing = !mediaState.playing;
+      renderMediaCard();
+      sendMediaCommand(mediaState.playing ? "PLAY" : "PAUSE");
+    };
+    $("btn-media-next").onclick = () => sendMediaCommand("NEXT");
+    $("btn-media-sync").onclick = () => {
+      mediaBridgeUrl = ($("media-bridge-url")?.value || "").trim();
+      localStorage.setItem("bk2_media_bridge_url", mediaBridgeUrl);
+      pollMediaBridge(true);
+    };
+
+    renderMediaCard();
+    setInterval(() => pollMediaBridge(false), 3000);
+
+    // Telemetry zones
+    function applyZones(rpm, tps) {
+      const rpmCard = $("rpm-card");
+      rpmCard.classList.remove("state-eco", "state-warn", "state-danger");
+      if (rpm >= 5000) rpmCard.classList.add("state-danger");
+      else if (rpm >= 3600) rpmCard.classList.add("state-warn");
+      else if (rpm >= 2100 && rpm <= 2500) rpmCard.classList.add("state-eco");
+
+      const tpsCard = $("tps-card");
+      tpsCard.classList.remove("state-eco", "state-warn", "state-danger");
+      if (tps >= 80) tpsCard.classList.add("state-danger");
+      else if (tps >= 45) tpsCard.classList.add("state-warn");
+      else if (tps > 0 && tps <= 22) tpsCard.classList.add("state-eco");
+    }
+
+    function applyBatteryState(volts) {
+      const card = $("batt-card");
+      const valEl = $("batt-val");
+      const statusEl = $("batt-status");
+      const fault = volts < 13 || volts > 15;
+      card.classList.toggle("batt-fault", fault);
+      valEl.classList.toggle("batt-fault", fault);
+      valEl.classList.toggle("batt-ok", !fault);
+      statusEl.textContent = volts <= 0.1 ? "NO BUS" : (volts < 13 ? "LOW VOLT" : (volts > 15 ? "OVER VOLT" : "NORMAL"));
+    }
+
+    function applyOilWarmup(oilF, gear) {
+      const banner = $("oil-warmup");
+      const textEl = $("oil-warmup-text");
+      const gearEl = $("oil-gear-tag");
+      gearEl.textContent = `GEAR ${gear || "--"}`;
+      if (typeof oilF === "number" && oilF < 180) {
+        banner.classList.remove("ready");
+        textEl.textContent = "OIL WARM-UP (<180°F)";
+      } else {
+        banner.classList.add("ready");
+        textEl.textContent = "OIL AT TEMP";
+      }
+    }
+
+    function updateTelemetry({ rpm, mph, tps, coolantF, oilF, iatF, ambientF, volts, gear }) {
+      $("rpm-val").textContent = Math.round(rpm || 0);
+      $("speed-val").textContent = Math.round(mph || 0);
+      $("tps-val").textContent = Math.round(tps || 0);
+      $("coolant-val").textContent = `${Math.round(coolantF || 0)}°F`;
+      $("oil-val").textContent = `${Math.round(oilF || 0)}°F`;
+      $("iat-val").textContent = `${Math.round(iatF || 0)}°F`;
+      $("ambient-val").textContent = `${Math.round(ambientF || 0)}°F`;
+      const vNum = Number(volts || 0);
+      $("batt-val").textContent = vNum.toFixed(1);
+      applyBatteryState(vNum);
+      $("rpm-bar").style.width = `${Math.min(100, Math.max(0, (rpm || 0) / 7000) * 100)}%`;
+      $("tps-bar").style.width = `${Math.min(100, Math.max(0, tps || 0))}%`;
+      applyZones(rpm || 0, tps || 0);
+      applyOilWarmup(oilF || 0, gear);
+    }
+
+    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
+
+    // Demo gear pull
+    let demoOn = false;
+    let demoStart = 0;
+    const gears = [
+      { gear: "1", t0: 0.0, t1: 1.4, s0: 0,  s1: 26, r0: 1100, r1: 6800, tps: 92, volts: 14.0 },
+      { gear: "2", t0: 1.4, t1: 3.1, s0: 26, s1: 44, r0: 4400, r1: 6800, tps: 96, volts: 13.8 },
+      { gear: "3", t0: 3.1, t1: 5.0, s0: 44, s1: 62, r0: 4700, r1: 6750, tps: 98, volts: 12.7 },
+      { gear: "4", t0: 5.0, t1: 7.2, s0: 62, s1: 78, r0: 4900, r1: 5800, tps: 78, volts: 15.3 },
+      { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
+    ];
+
+    // Navigation & Axis-Locked Camera State
+    let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
+    let zoomLevel = 1.72;
+    let panOffsetPx = { x: 0, y: 0 };
+    let viewPitchDeg = 34;
+    let viewYawDeg = 0;
+    let showBuildings3D = true;
+    let gestureMode = "NONE";      // NONE | AXIS_LOCK_X | AXIS_LOCK_Y | PINCH
+    let lockedAxis = null;         // null | 'x' | 'y'
+    const AXIS_LOCK_PX = 10;
+    let activePointers = new Map();
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1.72;
+    let lastTapTs = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+    let isDraggingMap = false;
+    let dragStart = { x: 0, y: 0 };
+    let dragBase = { pitch: 34, yaw: 0, px: 0, py: 0 };
+    let showPoi = false;
+    let activeRoute = null;
+    let routeSimActive = false;
+    let routeDistanceM = 0;
+    let routeTotalLenM = 0;
+    let routeCumDistM = [];
+    let routeHeadingDeg = 0;
+    let poiMarkers = [];
+    let lastRerouteTs = 0;
+
+    let liveGps = {
+      lat: origin.lat,
+      lon: origin.lon,
+      heading: 0,
+      speedMph: null,
+      active: false,
+      lastFixTs: 0
+    };
+
+    const OFFLINE_CORRIDORS = [
+      { kind: "highway", name: "I-15", pts: [[41.45, -112.03], [41.27, -112.02], [41.18, -112.00], [41.07, -111.97], [40.76, -111.90]] },
+      { kind: "highway", name: "I-84", pts: [[41.25, -112.09], [41.20, -112.02], [41.17, -111.96], [41.14, -111.83]] },
+      { kind: "arterial", name: "US-89 / Washington Blvd", pts: [[41.32, -111.97], [41.22, -111.97], [41.17, -111.97], [41.07, -111.95]] },
+      { kind: "arterial", name: "Riverdale Rd", pts: [[41.19, -112.04], [41.175, -112.00], [41.165, -111.96]] },
+      { kind: "arterial", name: "1900 W / 5600 W", pts: [[41.25, -112.02], [41.18, -112.02], [41.11, -112.02]] },
+      { kind: "arterial", name: "12th St / 24th St", pts: [[41.24, -112.05], [41.23, -111.97], [41.21, -111.93]] }
+    ];
+
+    function updateGestureReadout() {
+      const el = $("gesture-readout");
+      if (!el) return;
+      const modeText = gestureMode === "AXIS_LOCK_X" ? "ROT-ONLY (X)" : (gestureMode === "AXIS_LOCK_Y" ? "PITCH-ONLY (Y)" : gestureMode);
+      el.textContent = `AXIS: ${modeText} · ROT ${Math.round(viewYawDeg)}° · PITCH ${Math.round(viewPitchDeg)}°`;
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+    function haversineMiles(lat1, lon1, lat2, lon2) { return haversineMeters(lat1, lon1, lat2, lon2) / 1609.344; }
+    function bearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => d * Math.PI / 180;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+    }
+    function shortestAngleDelta(fromDeg, toDeg) { return ((toDeg - fromDeg + 540) % 360) - 180; }
+    function maneuverIcon(modifier, type) {
+      const m = String(modifier || "").toLowerCase();
+      const t = String(type || "").toLowerCase();
+      if (t.includes("arrive")) return "◉";
+      if (m.includes("sharp left")) return "⬉";
+      if (m.includes("sharp right")) return "⬈";
+      if (m.includes("uturn")) return "↶";
+      if (m.includes("left")) return "↰";
+      if (m.includes("right")) return "↱";
+      return "↑";
+    }
+
+    function prepareRouteArcLength(route) {
+      const coords = route?.coords || [];
+      const cum = [0];
+      let total = 0;
+      for (let i = 1; i < coords.length; i++) {
+        total += haversineMeters(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
+        cum.push(total);
+      }
+      routeCumDistM = cum;
+      routeTotalLenM = Math.max(1, total);
+      routeDistanceM = 0;
+      routeHeadingDeg = coords.length > 1 ? bearingDeg(coords[0][1], coords[0][0], coords[1][1], coords[1][0]) : liveGps.heading;
+    }
+
+    function sampleRouteAtDistance(distM) {
+      const coords = activeRoute?.coords || [];
+      if (coords.length === 0) return { lon: liveGps.lon, lat: liveGps.lat, heading: liveGps.heading, seg: 0 };
+      if (coords.length === 1) return { lon: coords[0][0], lat: coords[0][1], heading: liveGps.heading, seg: 0 };
+      const clamped = Math.max(0, Math.min(routeTotalLenM, distM));
+      let seg = 0;
+      while (seg < routeCumDistM.length - 2 && routeCumDistM[seg + 1] < clamped) seg++;
+      const d0 = routeCumDistM[seg], d1 = routeCumDistM[seg + 1];
+      const t = d1 > d0 ? (clamped - d0) / (d1 - d0) : 0;
+      const [lon0, lat0] = coords[seg], [lon1, lat1] = coords[seg + 1];
+      return { lon: lon0 + (lon1 - lon0) * t, lat: lat0 + (lat1 - lat0) * t, heading: bearingDeg(lat0, lon0, lat1, lon1), seg };
+    }
+
+    const hudMountState = {
+      domReady: false, canvasSized: false, dbReady: false, routeRestored: false,
+      controlsBound: false, loopRunning: false, lastFrameTs: 0, watchdogTicks: 0, lastHealTs: 0
+    };
+
+    const canvas = $("hud-canvas");
+    const ctx = canvas.getContext("2d");
+    let canvasDpr = 1;
+    function resizeCanvas() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const r = canvas.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      canvasDpr = dpr;
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function ensureMapSurfaceReady(reason = "boot") {
+      const wrap = document.querySelector(".map-wrap");
+      if (wrap) {
+        const wr = wrap.getBoundingClientRect();
+        if (wr.width < 10 || wr.height < 10) {
+          wrap.style.minHeight = "220px";
+          wrap.style.minWidth = "220px";
+        }
+      }
+      if (canvas) {
+        canvas.style.display = "block";
+        canvas.style.visibility = "visible";
+        canvas.style.opacity = "1";
+        canvas.style.touchAction = "none";
+        const r = canvas.getBoundingClientRect();
+        if (r.width >= 2 && r.height >= 2) {
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const targetW = Math.round(r.width * dpr);
+          const targetH = Math.round(r.height * dpr);
+          if (canvas.width !== targetW || canvas.height !== targetH || canvasDpr !== dpr) resizeCanvas();
+          hudMountState.canvasSized = canvas.width >= 4 && canvas.height >= 4;
+        }
+      }
+      if ($("btn-search")) $("btn-search").style.zIndex = "7";
+      if ($("aa-sheet")) $("aa-sheet").style.zIndex = "12";
+      if (reason !== "boot" && performance.now() - hudMountState.lastHealTs > 6000) {
+        hudMountState.lastHealTs = performance.now();
+        log(`Map self-heal (${reason}): canvas=${canvas.width}x${canvas.height}, zoom=${zoomLevel.toFixed(2)}, pitch=${viewPitchDeg}°`);
+      }
+    }
+
+    (async () => {
+      await openOfflineDB();
+      hudMountState.dbReady = true;
+      const saved = await idbLoadLastRoute();
+      if (saved && Array.isArray(saved.coords) && saved.coords.length > 1) {
+        activeRoute = saved;
+        prepareRouteArcLength(activeRoute);
+        $("aa-route-bar").classList.add("active");
+        $("aa-route-summary").textContent = `${saved.destName} · ${saved.distMiles} mi · ${saved.durationMin} min (cached)`;
+        $("aa-banner").classList.add("active");
+        log(`Restored offline route: ${saved.destName}`);
+      }
+      hudMountState.routeRestored = true;
+    })();
+
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, heading, speed } = pos.coords;
+          origin = { lat: latitude, lon: longitude, name: "Current Location" };
+          liveGps.lat = latitude; liveGps.lon = longitude; liveGps.lastFixTs = performance.now();
+          if (typeof heading === "number" && !Number.isNaN(heading)) liveGps.heading = heading;
+          liveGps.speedMph = (typeof speed === "number" && !Number.isNaN(speed)) ? speed * 2.236936 : null;
+          if (!liveGps.active) { liveGps.active = true; log(`Live GPS locked: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`); }
+          if (activeRoute && !routeSimActive && isOnline) {
+            const coords = activeRoute.coords;
+            let minDistM = Infinity;
+            for (let i = 0; i < coords.length; i += 3) {
+              const d = haversineMeters(latitude, longitude, coords[i][1], coords[i][0]);
+              if (d < minDistM) minDistM = d;
+            }
+            const now = performance.now();
+            if (minDistM > 180 && now - lastRerouteTs > 15000) {
+              lastRerouteTs = now;
+              log(`Off-route (${Math.round(minDistM)}m) — recalculating`);
+              buildRoute(activeRoute.destLat, activeRoute.destLon, activeRoute.destName, true);
+            }
+          }
+        },
+        () => { if (!liveGps.active) log("GPS fallback: Riverdale, UT"); },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 8000 }
+      );
+    }
+
+    const sheet = $("aa-sheet");
+    function openSheet(focusSearch = true) {
+      sheet.classList.add("open");
+      if (focusSearch) setTimeout(() => $("aa-input").focus(), 40);
+    }
+
+    async function runSearch(query, silentPoi = false) {
+      const q = (query || "").trim();
+      if (!q) return;
+      const resultsEl = $("aa-results");
+      if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">Searching "${q}"...</div>`;
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`;
+        const res = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 6500);
+        const data = await res.json();
+        if (!Array.isArray(data) || data.length === 0) {
+          if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">No places found for "${q}".</div>`;
+          return;
+        }
+        if (silentPoi) {
+          poiMarkers = data.map((d) => ({ lat: parseFloat(d.lat), lon: parseFloat(d.lon), name: d.display_name.split(",")[0] }));
+          return;
+        }
+        resultsEl.innerHTML = "";
+        data.forEach((item) => {
+          const title = item.display_name.split(",")[0];
+          const sub = item.display_name.split(",").slice(1, 3).join(",").trim();
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "aa-result";
+          row.innerHTML = `<div><div class="aa-result-title">${title}</div><div class="aa-result-sub">${sub || "Place"}</div></div><span class="btn active">Route</span>`;
+          row.onclick = () => buildRoute(parseFloat(item.lat), parseFloat(item.lon), title);
+          resultsEl.appendChild(row);
+        });
+      } catch (e) {
+        if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">Offline/search unavailable (${e.message}).</div>`;
+      }
+    }
+
+    async function buildRoute(destLat, destLon, destName, silent = false) {
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destLon},${destLat}?overview=full&geometries=geojson&steps=true`;
+      try {
+        const res = await fetchWithTimeout(osrmUrl, {}, 7500);
+        const json = await res.json();
+        const route = json?.routes?.[0];
+        if (!route) throw new Error("No route returned");
+        const coords = route.geometry.coordinates;
+        const steps = (route.legs?.[0]?.steps || []).map((s) => ({
+          name: s.name || "Continue", modifier: s.maneuver?.modifier || "", type: s.maneuver?.type || "",
+          lon: s.maneuver?.location?.[0], lat: s.maneuver?.location?.[1], distance: s.distance || 0
+        }));
+        const distMiles = +(route.distance / 1609.344).toFixed(1);
+        const durationMin = Math.max(1, Math.round(route.duration / 60));
+        activeRoute = { coords, steps, distMiles, durationMin, destName, destLat, destLon };
+        prepareRouteArcLength(activeRoute);
+        idbSaveRoute(activeRoute);
+        routeSimActive = false;
+        $("aa-sim-route").textContent = "Sim Drive";
+        $("aa-route-bar").classList.add("active");
+        $("aa-route-summary").textContent = `${destName} · ${distMiles} mi · ${durationMin} min`;
+        $("aa-banner").classList.add("active");
+        $("aa-maneuver").textContent = maneuverIcon(steps[0]?.modifier, steps[0]?.type);
+        $("aa-street").textContent = steps[0]?.name ? `Head onto ${steps[0].name}` : destName;
+        $("aa-eta").textContent = `${durationMin} min · ${distMiles} mi remaining`;
+        if (!silent) log(`Route ready: ${destName} (${distMiles} mi)`);
+      } catch (e) {
+        const dMi = +haversineMiles(origin.lat, origin.lon, destLat, destLon).toFixed(1);
+        const coords = [];
+        for (let i = 0; i <= 24; i++) { const t = i / 24; coords.push([origin.lon + (destLon - origin.lon) * t, origin.lat + (destLat - origin.lat) * t]); }
+        activeRoute = {
+          coords, steps: [{ name: destName, modifier: "straight", type: "arrive", lon: destLon, lat: destLat, distance: dMi * 1609.344 }],
+          distMiles: dMi, durationMin: Math.max(1, Math.round((dMi / 55) * 60)), destName, destLat, destLon, offlineFallback: true
+        };
+        prepareRouteArcLength(activeRoute);
+        idbSaveRoute(activeRoute);
+        $("aa-route-bar").classList.add("active");
+        $("aa-route-summary").textContent = `${destName} · ${dMi} mi (offline vector)`;
+        $("aa-banner").classList.add("active");
+        if (!silent) log(`OSRM unreachable; using offline vector route to ${destName}`);
+      }
+    }
+
+    $("aa-search-go").onclick = () => runSearch($("aa-input").value, false);
+    $("aa-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch($("aa-input").value, false); });
+    document.querySelectorAll(".aa-chip").forEach((chip) => { chip.onclick = () => { $("aa-input").value = chip.dataset.q; runSearch(chip.dataset.q, false); }; });
+    if ($("aa-start-route")) {
+      $("aa-start-route").onclick = () => {
+        if (!activeRoute) return;
+        routeSimActive = false; panOffsetPx = { x: 0, y: 0 };
+        $("aa-sim-route").textContent = "Sim Drive"; $("aa-sim-route").classList.remove("active");
+        $("aa-start-route").classList.add("active"); $("btn-center")?.classList.add("active");
+        $("aa-banner").classList.add("active"); sheet.classList.remove("open");
+        log(`Live routing started: ${activeRoute.destName} (${liveGps.active ? "GPS locked" : "awaiting GPS"})`);
+      };
+    }
+    $("aa-sim-route").onclick = () => {
+      if (!activeRoute) return;
+      routeSimActive = !routeSimActive;
+      $("aa-sim-route").textContent = routeSimActive ? "Pause Drive" : "Sim Drive";
+      $("aa-sim-route").classList.toggle("active", routeSimActive);
+      $("aa-start-route")?.classList.toggle("active", !routeSimActive);
+      if (routeSimActive) sheet.classList.remove("open");
+      log(routeSimActive ? "Route simulation driving" : "Route simulation paused");
+    };
+    $("aa-clear-route").onclick = () => {
+      activeRoute = null; routeSimActive = false; routeDistanceM = 0;
+      $("aa-route-bar").classList.remove("active"); $("aa-banner").classList.remove("active");
+    };
+
+    // Tile cache
+    const TILE_SIZE = 256, tileCache = new Map(), MAX_MEM_TILES = 1024, SUBDOMAINS = ["a", "b", "c"];
+    let tileErrorsLogged = 0;
+    function lonLatToWorldPx(lon, lat, z) {
+      const scale = TILE_SIZE * Math.pow(2, z);
+      const x = (lon + 180) / 360 * scale;
+      const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+      const rad = clampedLat * Math.PI / 180;
+      const y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * scale;
+      return { x, y };
+    }
+    function getTileProviders(z, wx, y) {
+      const sub = SUBDOMAINS[(wx + y) % SUBDOMAINS.length];
+      return [
+        `https://${sub}.tile.openstreetmap.org/${z}/${wx}/${y}.png`,
+        `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${wx}`
+      ];
+    }
+    function trimTileCache() {
+      while (tileCache.size > MAX_MEM_TILES) {
+        const k = tileCache.keys().next().value;
+        const entry = tileCache.get(k);
+        if (entry?.objectUrl) { try { URL.revokeObjectURL(entry.objectUrl); } catch {} }
+        tileCache.delete(k);
+      }
+    }
+    async function fetchAndStoreTile(key, z, wx, y, entry) {
+      const providers = getTileProviders(z, wx, y);
+      for (let i = 0; i < providers.length; i++) {
         try {
-          const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
-          await reg.update();
-          swStatus.textContent = 'SW: 2.1-rc3';
-          swStatus.classList.add('ok');
-          logEvent('SW_READY', { scope: reg.scope });
-        } catch (err) {
-          swStatus.textContent = 'SW: ERR';
-          logEvent('SW_ERR', { error: err.message });
+          const res = await fetchWithTimeout(providers[i], { mode: "cors" }, 4500);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (!blob || blob.size < 300) continue;
+          idbPutTileBlob(key, blob);
+          const objUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = () => { entry.img = img; entry.objectUrl = objUrl; entry.loaded = true; entry.failed = false; };
+          img.src = objUrl;
+          return;
+        } catch {}
+      }
+      entry.failed = true; entry.loading = false;
+      if (tileErrorsLogged < 2) { tileErrorsLogged++; log(`Tile providers unreachable for ${key}; vector corridor engine active.`); }
+    }
+    function getCartoTile(z, x, y) {
+      const maxTile = Math.pow(2, z);
+      const wx = ((x % maxTile) + maxTile) % maxTile;
+      if (y < 0 || y >= maxTile) return null;
+      const key = `${z}/${wx}/${y}`;
+      if (tileCache.has(key)) {
+        const existing = tileCache.get(key);
+        tileCache.delete(key); tileCache.set(key, existing);
+        return existing;
+      }
+      const entry = { img: null, objectUrl: null, loaded: false, failed: false, loading: true };
+      tileCache.set(key, entry); trimTileCache();
+      idbGetTileBlob(key).then((blob) => {
+        if (blob && blob.size >= 300) {
+          const objUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = () => { entry.img = img; entry.objectUrl = objUrl; entry.loaded = true; entry.loading = false; };
+          img.src = objUrl;
+          if (isOnline) fetchAndStoreTile(key, z, wx, y, entry);
+        } else if (isOnline) fetchAndStoreTile(key, z, wx, y, entry);
+        else { entry.loading = false; entry.failed = true; }
+      });
+      return entry;
+    }
+    async function cacheCurrentArea() {
+      let count = 0;
+      for (const z of [13, 14, 15]) {
+        const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
+        const tx0 = Math.floor(center.x / TILE_SIZE), ty0 = Math.floor(center.y / TILE_SIZE);
+        const radius = z === 14 ? 2 : 1;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) { getCartoTile(z, tx0 + dx, ty0 + dy); count++; }
+        }
+      }
+      log(`Pre-caching ${count} corridor tiles (z13-z15) for offline driving`);
+    }
+
+    // Strict axis-locked pointer/wheel gestures (NO overlap between X rotation and Y pitch)
+    function getPinchDistance() {
+      const pts = Array.from(activePointers.values());
+      return pts.length < 2 ? 0 : Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { canvas.setPointerCapture?.(e.pointerId); } catch {}
+
+      if (activePointers.size >= 2) {
+        gestureMode = "PINCH";
+        lockedAxis = null;
+        isDraggingMap = false;
+        pinchStartDist = Math.max(12, getPinchDistance());
+        pinchStartZoom = zoomLevel;
+        updateGestureReadout();
+        return;
+      }
+
+      const now = performance.now();
+      const dt = now - lastTapTs;
+      const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
+      if (dt > 40 && dt < 320 && dist < 36) {
+        zoomLevel = zoomLevel < 2.15 ? Math.min(2.6, +(zoomLevel + 0.45).toFixed(2)) : 1.72;
+        panOffsetPx = { x: 0, y: 0 };
+        log(`Double-tap zoom: ${zoomLevel.toFixed(2)}x`);
+        lastTapTs = 0;
+      } else {
+        lastTapTs = now; lastTapX = e.clientX; lastTapY = e.clientY;
+      }
+
+      lockedAxis = null;
+      gestureMode = "NONE";
+      isDraggingMap = true;
+      dragStart = { x: e.clientX, y: e.clientY };
+      dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        gestureMode = "PINCH";
+        const d = getPinchDistance();
+        if (pinchStartDist > 10 && d > 10) {
+          zoomLevel = Math.max(0.5, Math.min(2.5, +(pinchStartZoom * (d / pinchStartDist)).toFixed(2)));
+        }
+        updateGestureReadout();
+        return;
+      }
+
+      if (!isDraggingMap) return;
+      const totalDx = e.clientX - dragStart.x;
+      const totalDy = e.clientY - dragStart.y;
+
+      if (!lockedAxis) {
+        if (Math.hypot(totalDx, totalDy) < AXIS_LOCK_PX) return;
+        lockedAxis = Math.abs(totalDx) >= Math.abs(totalDy) ? "x" : "y";
+        gestureMode = lockedAxis === "x" ? "AXIS_LOCK_X" : "AXIS_LOCK_Y";
+        // Re-anchor at lock threshold so there is no jump
+        dragStart = { x: e.clientX, y: e.clientY };
+        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+        $("btn-center")?.classList.remove("active");
+      }
+
+      if (lockedAxis === "x") {
+        // Left/Right = rotation ONLY
+        viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
+      } else {
+        // Up/Down = pitch angle ONLY
+        viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - (e.clientY - dragStart.y) * 0.28).toFixed(1)));
+        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
+      }
+      updateGestureReadout();
+    });
+
+    const endDrag = (e) => {
+      activePointers.delete(e.pointerId);
+      try { canvas.releasePointerCapture?.(e.pointerId); } catch {}
+      if (activePointers.size >= 2) {
+        gestureMode = "PINCH"; lockedAxis = null;
+        pinchStartDist = Math.max(12, getPinchDistance()); pinchStartZoom = zoomLevel;
+      } else if (activePointers.size === 1) {
+        const rem = Array.from(activePointers.values())[0];
+        lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
+        dragStart = { x: rem.x, y: rem.y };
+        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+      } else {
+        isDraggingMap = false; lockedAxis = null; gestureMode = "NONE";
+      }
+      updateGestureReadout();
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
+      } else if (e.shiftKey) {
+        viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
+      } else {
+        viewPitchDeg = Math.max(0, Math.min(62, +(viewPitchDeg + (e.deltaY < 0 ? 5 : -5)).toFixed(1)));
+      }
+      $("btn-center")?.classList.remove("active");
+      updateGestureReadout();
+    }, { passive: false });
+
+    function drawCoupe(cx, cy, headingDeg, now = 0, pitchDeg = 0) {
+      const pulse = 0.82 + 0.18 * Math.sin(now * 0.006);
+      const bob = routeSimActive || demoOn ? Math.sin(now * 0.024) * 0.7 : 0;
+      const pitchFactor = Math.max(0.58, Math.cos((pitchDeg * Math.PI) / 180));
+      const lift3d = (pitchDeg / 62) * 7;
+      ctx.save();
+      ctx.translate(cx, cy + bob);
+      ctx.scale(0.72, 0.72 * pitchFactor);
+      ctx.rotate((headingDeg * Math.PI) / 180);
+
+      const beamGrad = ctx.createLinearGradient(0, -34, 0, -125);
+      beamGrad.addColorStop(0, `rgba(147, 197, 253, ${0.34 * pulse})`);
+      beamGrad.addColorStop(1, "rgba(147, 197, 253, 0)");
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath(); ctx.moveTo(-11, -34); ctx.lineTo(-36, -125); ctx.lineTo(36, -125); ctx.lineTo(11, -34); ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = "rgba(59, 130, 246, 0.24)";
+      ctx.beginPath(); ctx.ellipse(0, 2, 24, 40, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath(); ctx.roundRect(-16, -32, 32, 64, 10); ctx.fill();
+
+      ctx.shadowColor = "#ef4444"; ctx.shadowBlur = 8; ctx.fillStyle = "#ef4444"; ctx.fillRect(-10, 27, 20, 4); ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.roundRect(-11, -21, 22, 13, 4); ctx.fill();
+      ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.roundRect(-11, -7, 22, 26, 6); ctx.fill();
+      if (pitchDeg > 4) {
+        ctx.fillStyle = "rgba(147, 197, 253, 0.24)";
+        ctx.beginPath(); ctx.roundRect(-9, -11 - lift3d * 0.4, 18, 22, 5); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    let lastFrameTs = performance.now();
+    function frame(now) {
+      hudMountState.loopRunning = true;
+      hudMountState.lastFrameTs = now;
+      const dtSec = Math.min(0.1, Math.max(0.001, (now - lastFrameTs) / 1000));
+      lastFrameTs = now;
+
+      const r = canvas.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || canvas.width < 2 || canvas.height < 2) {
+        ensureMapSurfaceReady("zero-size");
+        requestAnimationFrame(frame);
+        return;
+      }
+      if (canvas.width !== Math.round(r.width * canvasDpr) || canvas.height !== Math.round(r.height * canvasDpr)) resizeCanvas();
+      ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
+      ctx.clearRect(0, 0, r.width, r.height);
+      ctx.fillStyle = "#07101f";
+      ctx.fillRect(0, 0, r.width, r.height);
+
+      const cx = r.width / 2, cy = r.height * 0.64;
+      const pitchRad = (viewPitchDeg * Math.PI) / 180;
+      const pitchScaleY = Math.max(0.44, Math.cos(pitchRad));
+      const horizonShiftY = -(viewPitchDeg / 62) * (r.height * 0.08);
+
+      let centerLon = liveGps.lon, centerLat = liveGps.lat, carHeading = liveGps.heading, coords = null;
+      if (activeRoute && activeRoute.coords.length > 1) {
+        coords = activeRoute.coords;
+        if (routeTotalLenM <= 1) prepareRouteArcLength(activeRoute);
+        if (routeSimActive) {
+          routeDistanceM += 23.2 * dtSec;
+          if (routeDistanceM >= routeTotalLenM) routeDistanceM = 0;
+          const sampled = sampleRouteAtDistance(routeDistanceM);
+          centerLon = sampled.lon; centerLat = sampled.lat;
+          routeHeadingDeg = (routeHeadingDeg + shortestAngleDelta(routeHeadingDeg, sampled.heading) * Math.min(1, dtSec * 8) + 360) % 360;
+          carHeading = routeHeadingDeg;
+        } else if (liveGps.active) {
+          let bestDistM = Infinity, bestIdx = 0;
+          for (let i = 0; i < coords.length; i++) {
+            const d = haversineMeters(liveGps.lat, liveGps.lon, coords[i][1], coords[i][0]);
+            if (d < bestDistM) { bestDistM = d; bestIdx = i; }
+          }
+          routeDistanceM = routeCumDistM[bestIdx] || 0;
+          const nextPt = coords[Math.min(coords.length - 1, bestIdx + 2)];
+          const segHeading = bearingDeg(liveGps.lat, liveGps.lon, nextPt[1], nextPt[0]);
+          routeHeadingDeg = (routeHeadingDeg + shortestAngleDelta(routeHeadingDeg, segHeading) * Math.min(1, dtSec * 6) + 360) % 360;
+          carHeading = bestDistM < 80 ? routeHeadingDeg : liveGps.heading;
+        } else {
+          const sampled = sampleRouteAtDistance(routeDistanceM);
+          centerLon = sampled.lon; centerLat = sampled.lat; carHeading = sampled.heading;
+        }
+      }
+
+      const zFloat = Math.max(3, Math.min(18, 14.45 + Math.log2(Math.max(0.25, zoomLevel))));
+      const z = Math.round(zFloat);
+      const tileScale = Math.pow(2, zFloat - z);
+
+      const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
+      const centerWorld = { x: baseWorld.x - panOffsetPx.x / tileScale, y: baseWorld.y - panOffsetPx.y / tileScale };
+      const overdrawPx = 192;
+      const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+      const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+      const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+      const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
+
+      const pivotY = cy + horizonShiftY;
+      const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
+      const perspectiveWarp = viewPitchDeg > 1 ? (viewPitchDeg / 62) * 0.14 : 0;
+      ctx.save();
+      ctx.translate(cx, pivotY);
+      ctx.rotate(courseYawRad);
+      ctx.transform(1, 0, -perspectiveWarp, pitchScaleY, 0, 0);
+      ctx.translate(-cx, -pivotY);
+
+      // 1) Subtle corridor grid lines (no solid black grid slabs)
+      ctx.save();
+      const block = TILE_SIZE * tileScale;
+      const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
+      const sy = ((pivotY - panOffsetPx.y - (centerWorld.y * tileScale) % block) % block + block) % block;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1.2;
+      for (let x = sx; x < r.width; x += block / 2) { ctx.beginPath(); ctx.moveTo(x, -r.height); ctx.lineTo(x, r.height * 2); ctx.stroke(); }
+      for (let y = sy; y < r.height; y += block / 2) { ctx.beginPath(); ctx.moveTo(-r.width, y); ctx.lineTo(r.width * 2, y); ctx.stroke(); }
+      OFFLINE_CORRIDORS.forEach((cor) => {
+        ctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.55)" : "rgba(59, 130, 246, 0.48)";
+        ctx.lineWidth = cor.kind === "highway" ? 4.2 : 2.6;
+        ctx.beginPath();
+        cor.pts.forEach(([lat, lon], i) => {
+          const wp = lonLatToWorldPx(lon, lat, z);
+          const px = cx - panOffsetPx.x + (wp.x - centerWorld.x) * tileScale;
+          const py = pivotY - panOffsetPx.y + (wp.y - centerWorld.y) * tileScale;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 2) Cartographic tiles + overzoom fallback
+      for (let ty = minTileY; ty <= maxTileY; ty++) {
+        for (let tx = minTileX; tx <= maxTileX; tx++) {
+          const dx = cx - panOffsetPx.x + (tx * TILE_SIZE - centerWorld.x) * tileScale;
+          const dy = pivotY - panOffsetPx.y + (ty * TILE_SIZE - centerWorld.y) * tileScale;
+          const dw = TILE_SIZE * tileScale + 0.6, dh = TILE_SIZE * tileScale + 0.6;
+          const entry = getCartoTile(z, tx, ty);
+          let drew = false;
+          if (entry && entry.loaded && entry.img) { ctx.drawImage(entry.img, dx, dy, dw, dh); drew = true; }
+          if (!drew) {
+            let fallbackDrew = false;
+            for (let dz = 1; dz <= 3 && !fallbackDrew; dz++) {
+              const pz = z - dz; if (pz < 1) break;
+              const factor = 1 << dz, pMax = 1 << pz;
+              const pwx = ((Math.floor(tx / factor) % pMax) + pMax) % pMax, pty = Math.floor(ty / factor);
+              if (pty < 0 || pty >= pMax) continue;
+              const pEntry = tileCache.get(`${pz}/${pwx}/${pty}`) || (dz === 1 && isOnline ? getCartoTile(pz, pwx, pty) : null);
+              if (pEntry && pEntry.loaded && pEntry.img) {
+                const subSpan = TILE_SIZE / factor;
+                ctx.drawImage(pEntry.img, (((tx % factor) + factor) % factor) * subSpan, (((ty % factor) + factor) % factor) * subSpan, subSpan, subSpan, dx, dy, dw, dh);
+                fallbackDrew = true;
+              }
+            }
+          }
+        }
+      }
+
+      // 3) Sanitized 3D building massing (gated by zoom & pitch, translucent so no black grid boxes)
+      if (showBuildings3D && viewPitchDeg > 8 && zoomLevel >= 1.35) {
+        const pitchRatio = Math.min(1, (viewPitchDeg - 8) / 52);
+        const block = TILE_SIZE * tileScale;
+        const sx = ((cx - panOffsetPx.x - (centerWorld.x * tileScale) % block) % block + block) % block;
+        const sy = ((pivotY - panOffsetPx.y - (centerWorld.y * tileScale) % block) % block + block) % block;
+        ctx.save();
+        for (let gy = sy - block; gy < r.height + block; gy += block) {
+          for (let gx = sx - block; gx < r.width + block; gx += block) {
+            const hash = Math.abs(Math.sin(Math.round((gx - sx) / block) * 12.9898 + Math.round((gy - sy) / block) * 78.233)) % 1;
+            if (hash < 0.45) continue;
+            const pad = Math.max(24, block * 0.28);
+            const bw = Math.max(12, block - pad * 2), bh = Math.max(12, block - pad * 2);
+            const bx = gx + pad, by = gy + pad;
+            const h = (6 + hash * 16) * pitchRatio;
+            ctx.fillStyle = "rgba(30, 58, 110, 0.22)";
+            ctx.fillRect(bx, by - h, bw, bh);
+            ctx.strokeStyle = "rgba(147, 197, 253, 0.22)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx, by - h, bw, bh);
+          }
+        }
+        ctx.restore();
+      }
+
+      // 4) Route polyline + destination pin
+      if (coords) {
+        const mapOx = cx - panOffsetPx.x, mapOy = pivotY - panOffsetPx.y;
+        ctx.save();
+        ctx.strokeStyle = "rgba(59, 130, 246, 0.45)"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.beginPath();
+        coords.forEach(([lon, lat], i) => {
+          const wp = lonLatToWorldPx(lon, lat, z);
+          const px = mapOx + (wp.x - centerWorld.x) * tileScale, py = mapOy + (wp.y - centerWorld.y) * tileScale;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = "#60a5fa"; ctx.lineWidth = 5.5; ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < coords.length; i++) {
+          if ((routeCumDistM[i] || 0) < routeDistanceM) continue;
+          const [lon, lat] = coords[i];
+          const wp = lonLatToWorldPx(lon, lat, z);
+          const px = mapOx + (wp.x - centerWorld.x) * tileScale, py = mapOy + (wp.y - centerWorld.y) * tileScale;
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        const [destLon, destLat] = coords[coords.length - 1];
+        const destWp = lonLatToWorldPx(destLon, destLat, z);
+        ctx.fillStyle = "#f59e0b"; ctx.beginPath();
+        ctx.arc(mapOx + (destWp.x - centerWorld.x) * tileScale, mapOy + (destWp.y - centerWorld.y) * tileScale, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const progress = Math.min(1, Math.max(0, routeDistanceM / Math.max(1, routeTotalLenM)));
+        const steps = activeRoute.steps || [];
+        const stepIdx = Math.min(Math.max(0, steps.length - 1), Math.floor(progress * Math.max(1, steps.length)));
+        const curStep = steps[stepIdx];
+        if (curStep) {
+          const nextStep = steps[Math.min(steps.length - 1, stepIdx + 1)] || curStep;
+          let cueDistText = "";
+          if (typeof nextStep.lat === "number" && typeof nextStep.lon === "number") {
+            const dMi = haversineMiles(centerLat, centerLon, nextStep.lat, nextStep.lon);
+            cueDistText = dMi < 0.2 ? `${Math.max(50, Math.round(dMi * 5280 / 50) * 50)} ft · ` : `${dMi.toFixed(1)} mi · `;
+          }
+          $("aa-maneuver").textContent = maneuverIcon(nextStep.modifier || curStep.modifier, nextStep.type || curStep.modifier);
+          $("aa-street").textContent = `${cueDistText}${nextStep.name || curStep.name || activeRoute.destName}`;
+          const remMi = Math.max(0.1, +(activeRoute.distMiles * (1 - progress)).toFixed(1));
+          const speedForEta = routeSimActive ? 52 : ((liveGps.speedMph && liveGps.speedMph > 5) ? liveGps.speedMph : 35);
+          const remMin = Math.max(1, Math.round((remMi / speedForEta) * 60));
+          const modeTag = routeSimActive ? "SIM" : (liveGps.active ? "LIVE GPS" : "CACHED");
+          $("aa-eta").textContent = `${modeTag} · ${remMin} min · ${remMi} mi to ${activeRoute.destName}`;
+        }
+      }
+
+      if (showPoi && poiMarkers.length) {
+        const mapOx = cx - panOffsetPx.x, mapOy = pivotY - panOffsetPx.y;
+        ctx.fillStyle = "#f59e0b";
+        poiMarkers.forEach((p) => {
+          const wp = lonLatToWorldPx(p.lon, p.lat, z);
+          ctx.beginPath();
+          ctx.arc(mapOx + (wp.x - centerWorld.x) * tileScale, mapOy + (wp.y - centerWorld.y) * tileScale, 6, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      ctx.restore();
+
+      if (viewPitchDeg > 4) {
+        const hGrad = ctx.createLinearGradient(0, 0, 0, r.height * 0.26);
+        hGrad.addColorStop(0, `rgba(6, 11, 20, ${Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2)})`);
+        hGrad.addColorStop(1, "rgba(6, 11, 20, 0)");
+        ctx.fillStyle = hGrad; ctx.fillRect(0, 0, r.width, r.height * 0.26);
+      }
+
+      drawCoupe(cx + panOffsetPx.x, pivotY + panOffsetPx.y, ((viewYawDeg) % 360 + 360) % 360, now, viewPitchDeg);
+
+      if (demoOn) {
+        const elapsed = ((now - demoStart) / 1000) % 9.8;
+        const seg = gears.find((g) => elapsed >= g.t0 && elapsed < g.t1) || gears[gears.length - 1];
+        const p = (elapsed - seg.t0) / (seg.t1 - seg.t0);
+        updateTelemetry({
+          rpm: seg.r0 + (seg.r1 - seg.r0) * p, mph: seg.s0 + (seg.s1 - seg.s0) * p, tps: seg.tps,
+          coolantF: 192, oilF: 168, iatF: 64, ambientF: 41, volts: seg.volts, gear: seg.gear
+        });
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
+        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+          .then(() => log("Service Worker active (bk2-hud-v36)"))
+          .catch((e) => log("SW error: " + e.message));
+      });
+    }
+
+    // Read-Only OBD-II BLE Telemetry Translator & GATT Poller
+    let obdPollTimer = null, obdBusy = false, obdTranslatorMode = "AUTO", obdRawSamplesLogged = 0;
+    const obdState = { rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
+    const OBD_KNOWN_PROFILES = [
+      { name: "ELM-FFF0 (GearWrench/ELM)", svc: "0000fff0-0000-1000-8000-00805f9b34fb" },
+      { name: "ELM-FFE0 (HM-10/Veepeak)",   svc: "0000ffe0-0000-1000-8000-00805f9b34fb" },
+      { name: "OBDLINK-18F0 (Vgate/Carista)", svc: "000018f0-0000-1000-8000-00805f9b34fb" },
+      { name: "ELM-E781 (UART Bridge)",     svc: "e7810a71-73ae-499d-8c15-faa9aef0c3f2" },
+      { name: "NORDIC-NUS (BLE UART)",      svc: "6e400001-b5a3-f393-e0a9-e50e24dcca9e" },
+      { name: "ISSC-UART (Microchip)",      svc: "49535343-fe7d-4ae5-8fa9-9fafd205e455" }
+    ];
+
+    function normalizeHexStream(rawText, rawBytes) {
+      let ascii = String(rawText || "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f>]/g, " ");
+      const lines = ascii.split(/\r|\n/).map((l) => l.trim()).filter(Boolean);
+      const hexChunks = [];
+      for (const line of lines) {
+        if (/^(NO DATA|STOPPED|SEARCHING|ERROR|UNABLE|BUS INIT|\?)/i.test(line)) continue;
+        const tokens = line.split(/[^0-9A-Fa-f]+/).filter((t) => /^[0-9A-Fa-f]{2}$/.test(t));
+        if (tokens.length >= 2) {
+          const joined = tokens.join("").toUpperCase();
+          const pIdx = joined.indexOf("41");
+          hexChunks.push(pIdx !== -1 ? joined.slice(pIdx) : joined);
+        }
+      }
+      if (hexChunks.length) return hexChunks.join("");
+      if (rawBytes && rawBytes.length >= 3) return Array.from(rawBytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
+      return ascii.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+    }
+
+    function parseTranslatedPid(rawText, pid, rawBytes) {
+      const clean = normalizeHexStream(rawText, rawBytes);
+      let idx = clean.indexOf("41" + String(pid).toUpperCase());
+      if (idx === -1) idx = clean.indexOf("61" + String(pid).toUpperCase());
+      if (idx === -1) return null;
+      const bytes = [];
+      for (let i = idx + 4; i + 1 < clean.length && bytes.length < 4; i += 2) {
+        const val = parseInt(clean.slice(i, i + 2), 16);
+        if (Number.isNaN(val)) break;
+        bytes.push(val);
+      }
+      return bytes.length ? bytes : null;
+    }
+
+    function parsePassiveTelemetryTokens(text) {
+      if (!text) return false;
+      let updated = false;
+      const rpmM = text.match(/\bRPM[:=\s]+(\d{3,4})\b/i); if (rpmM) { obdState.rpm = Number(rpmM[1]); updated = true; }
+      const spdM = text.match(/\b(?:MPH|SPD)[:=\s]+(\d{1,3})\b/i); if (spdM) { obdState.mph = Number(spdM[1]); updated = true; }
+      const vM = text.match(/(\d{1,2}\.\d)\s*V\b/i); if (vM) { obdState.volts = Number(vM[1]); updated = true; }
+      return updated;
+    }
+
+    function applyPidToState(cmd, respText, respBytes) {
+      if (cmd === "ATRV") {
+        const m = String(respText || "").match(/(\d{1,2}(?:\.\d+)?)\s*V?/i);
+        if (m) { const v = parseFloat(m[1]); if (v >= 5 && v <= 20) { obdState.volts = v; return true; } }
+        return false;
+      }
+      const mapPid = { "010C": ["0C", 2, (b) => obdState.rpm = ((b[0] * 256) + b[1]) / 4], "010D": ["0D", 1, (b) => obdState.mph = b[0] * 0.621371], "0111": ["11", 1, (b) => obdState.tps = (b[0] * 100) / 255], "0105": ["05", 1, (b) => obdState.coolantF = ((b[0] - 40) * 9) / 5 + 32], "010F": ["0F", 1, (b) => obdState.iatF = ((b[0] - 40) * 9) / 5 + 32], "0146": ["46", 1, (b) => obdState.ambientF = ((b[0] - 40) * 9) / 5 + 32], "015C": ["5C", 1, (b) => obdState.oilF = ((b[0] - 40) * 9) / 5 + 32] };
+      const spec = mapPid[cmd];
+      if (!spec) return false;
+      const b = parseTranslatedPid(respText, spec[0], respBytes);
+      if (b && b.length >= spec[1]) { spec[2](b); return true; }
+      return false;
+    }
+
+    async function discoverReadOnlyUart(server) {
+      let txChar = null, rxChar = null, profileName = "CUSTOM-GATT";
+      for (const p of OBD_KNOWN_PROFILES) {
+        try {
+          const svc = await server.getPrimaryService(p.svc);
+          const chars = await svc.getCharacteristics();
+          for (const c of chars) {
+            if (!txChar && (c.properties.write || c.properties.writeWithoutResponse)) txChar = c;
+            if (!rxChar && (c.properties.notify || c.properties.indicate)) rxChar = c;
+          }
+          if (rxChar) { profileName = p.name; break; }
+        } catch {}
+      }
+      if (!rxChar && server.getPrimaryServices) {
+        try {
+          for (const svc of await server.getPrimaryServices()) {
+            const chars = await svc.getCharacteristics();
+            let localTx = null, localRx = null;
+            for (const c of chars) {
+              if (!localTx && (c.properties.write || c.properties.writeWithoutResponse)) localTx = c;
+              if (!localRx && (c.properties.notify || c.properties.indicate)) localRx = c;
+            }
+            if (localRx) { rxChar = localRx; txChar = localTx; profileName = `AUTO(${svc.uuid.slice(0, 8)})`; break; }
+          }
+        } catch {}
+      }
+      return { txChar, rxChar, profileName };
+    }
+
+    async function startObdPolling(server) {
+      stopObdPolling();
+      obdRawSamplesLogged = 0;
+      const { txChar, rxChar, profileName } = await discoverReadOnlyUart(server);
+      log(`OBD Translator profile: ${profileName} (TX=${txChar ? "OK" : "NONE"}, RX=${rxChar ? "OK" : "NONE"})`);
+      if (!rxChar) { log("OBD GATT connected (no notify/indicate characteristic found)"); return; }
+
+      let textBuf = "", byteBuf = [], resolveCmd = null, passiveHits = 0;
+      await rxChar.startNotifications();
+      rxChar.addEventListener("characteristicvaluechanged", (ev) => {
+        const dv = ev.target.value;
+        const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+        const chunk = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        textBuf += chunk;
+        for (let i = 0; i < bytes.length; i++) byteBuf.push(bytes[i]);
+        if (byteBuf.length > 512) byteBuf = byteBuf.slice(-256);
+        if (obdRawSamplesLogged < 4) {
+          obdRawSamplesLogged++;
+          log(`RX sample: "${chunk.trim().slice(0, 32)}" [${Array.from(bytes.slice(0, 16)).map((b) => b.toString(16).padStart(2, "0")).join(" ")}]`);
+        }
+        if (parsePassiveTelemetryTokens(textBuf)) { passiveHits++; updateTelemetry(obdState); textBuf = ""; byteBuf = []; }
+        if ((textBuf.includes(">") || textBuf.includes("\r")) && resolveCmd) {
+          const out = { text: textBuf, bytes: byteBuf.slice() };
+          textBuf = ""; byteBuf = []; const fn = resolveCmd; resolveCmd = null; fn(out);
         }
       });
-    } else {
-      swStatus.textContent = 'SW: N/A';
+
+      if (!txChar) { obdTranslatorMode = "PASSIVE_STREAM"; log("Read-only PASSIVE_STREAM active"); return; }
+      const sendCmd = (cmd, term = "\r") => new Promise((resolve) => {
+        textBuf = ""; byteBuf = []; resolveCmd = resolve;
+        const payload = new TextEncoder().encode(cmd + term);
+        const writer = txChar.writeValueWithoutResponse ? txChar.writeValueWithoutResponse(payload) : txChar.writeValue(payload);
+        Promise.resolve(writer).catch(() => {});
+        setTimeout(() => {
+          if (resolveCmd === resolve) { const fb = { text: textBuf, bytes: byteBuf.slice() }; textBuf = ""; byteBuf = []; resolveCmd = null; resolve(fb); }
+        }, 650);
+      });
+
+      for (const initCmd of ["ATZ", "ATE0", "ATL0", "ATH1", "ATSP0"]) await sendCmd(initCmd, "\r");
+      const probe = await sendCmd("010C", "\r");
+      if (applyPidToState("010C", probe.text, probe.bytes)) {
+        obdTranslatorMode = /7E[0-9A-F]|18DA/i.test(probe.text) ? "CAN_HEADER" : "ELM_ASCII";
+        updateTelemetry(obdState);
+      } else {
+        await sendCmd("ATH0", "\r\n");
+        obdTranslatorMode = passiveHits > 0 ? "PASSIVE_STREAM" : "ELM_ASCII";
+      }
+      log(`OBD Translator active (${obdTranslatorMode}) — read-only PID loop started`);
+
+      const pids = ["010C", "010D", "0111", "0105", "010F", "0146", "015C", "ATRV"];
+      let pIdx = 0, missStreak = 0;
+      obdPollTimer = setInterval(async () => {
+        if (obdBusy || demoOn) return;
+        obdBusy = true;
+        try {
+          const cmd = pids[pIdx++ % pids.length];
+          const resp = await sendCmd(cmd, missStreak >= 6 ? "\r\n" : "\r");
+          if (applyPidToState(cmd, resp.text, resp.bytes)) { missStreak = 0; updateTelemetry(obdState); }
+          else missStreak++;
+        } finally { obdBusy = false; }
+      }, 170);
     }
+
+    function stopObdPolling() {
+      if (obdPollTimer) { clearInterval(obdPollTimer); obdPollTimer = null; }
+      obdBusy = false;
+    }
+
+    (function bindHudControls() {
+      const bind = (id, fn) => {
+        const el = $(id);
+        if (!el) return;
+        el.onclick = (ev) => { ev.preventDefault?.(); try { fn(ev); } catch (err) { log(`${id} error: ${err.message}`); } };
+      };
+      bind("btn-log", () => $("drawer")?.classList.toggle("open"));
+      bind("btn-cache-area", () => cacheCurrentArea());
+      bind("btn-demo", () => {
+        demoOn = !demoOn; demoStart = performance.now();
+        $("btn-demo").textContent = demoOn ? "DEMO: ON" : "DEMO: OFF";
+        $("btn-demo").classList.toggle("active", demoOn);
+        if (!demoOn && !window.__obdDevice?.gatt?.connected) {
+          updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
+        }
+        log(demoOn ? "Demo 0-60 pull started" : "Demo stopped");
+      });
+      bind("btn-search", () => { if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open"); else openSheet(true); });
+      bind("aa-close", () => $("aa-sheet")?.classList.remove("open"));
+      window.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("aa-sheet")?.classList.remove("open"); });
+      bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
+      bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
+      bind("btn-center", () => {
+        zoomLevel = 1.72; panOffsetPx = { x: 0, y: 0 }; viewPitchDeg = 34; viewYawDeg = 0; routeSimActive = false;
+        $("aa-sim-route").textContent = "Sim Drive";
+        $("btn-center")?.classList.add("active");
+        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
+        updateGestureReadout();
+        log("Map centered (3D 34°, zoom 1.72x)");
+      });
+      bind("btn-3d", () => {
+        showBuildings3D = !showBuildings3D;
+        if (showBuildings3D && viewPitchDeg <= 1) viewPitchDeg = 46;
+        if (!showBuildings3D) viewPitchDeg = 0;
+        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
+        updateGestureReadout();
+        log(`3D buildings: ${showBuildings3D ? "ON" : "OFF"} (pitch ${viewPitchDeg}°)`);
+      });
+      if ($("btn-3d")) $("btn-3d").classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
+      bind("btn-poi", async () => {
+        showPoi = !showPoi; $("btn-poi")?.classList.toggle("active", showPoi);
+        if (showPoi && poiMarkers.length === 0) await runSearch("fuel or coffee", true);
+        log(`POI: ${showPoi ? "ON" : "OFF"}`);
+      });
+      bind("btn-ble", async () => {
+        const btn = $("btn-ble"), statusEl = $("ble-status");
+        if (window.__obdDevice && window.__obdDevice.gatt?.connected) {
+          stopObdPolling(); try { window.__obdDevice.gatt.disconnect(); } catch {}
+          window.__obdDevice = null; btn?.classList.remove("active");
+          if (statusEl) statusEl.textContent = "OBD: IDLE";
+          updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
+          log("OBD BLE disconnected"); return;
+        }
+        if (!navigator.bluetooth) {
+          const sim = !btn?.classList.contains("active");
+          btn?.classList.toggle("active", sim);
+          if (statusEl) statusEl.textContent = sim ? "OBD: SIM LINK" : "OBD: IDLE";
+          log(sim ? "Web Bluetooth unavailable here; OBD status set to SIM LINK." : "OBD status reset to IDLE."); return;
+        }
+        try {
+          if (statusEl) statusEl.textContent = "OBD: SCANNING...";
+          const dev = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+            optionalServices: OBD_KNOWN_PROFILES.map((p) => p.svc)
+          });
+          window.__obdDevice = dev;
+          dev.addEventListener("gattserverdisconnected", () => { stopObdPolling(); btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE"; log("OBD BLE GATT disconnected"); });
+          if (dev.gatt) { const server = await dev.gatt.connect(); log("OBD GATT connected: " + (dev.name || dev.id || "ELM327")); startObdPolling(server); }
+          btn?.classList.add("active");
+          if (statusEl) statusEl.textContent = "OBD: " + (dev.name || "CONNECTED");
+          localStorage.setItem("bk2_obd_name", dev.name || "");
+        } catch (e) { stopObdPolling(); btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE"; log("BLE canceled/failed: " + e.message); }
+      });
+      hudMountState.controlsBound = true;
+    })();
+
+    window.__HUD_AUDIT__ = () => ({
+      version: "v36",
+      canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
+      camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
+      tileCacheSize: tileCache.size,
+      routeActive: Boolean(activeRoute),
+      watchdogTicks: hudMountState.watchdogTicks
+    });
+
+    function runOrderedHudMount(stage = "init") {
+      hudMountState.domReady = Boolean(document.body && canvas && $("hud-canvas"));
+      updateNetBadge(); updateGestureReadout(); ensureMapSurfaceReady(stage);
+      if (!hudMountState.canvasSized) requestAnimationFrame(() => ensureMapSurfaceReady("raf-retry"));
+      const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
+      const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
+      const tx0 = Math.floor(center.x / TILE_SIZE), ty0 = Math.floor(center.y / TILE_SIZE);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) getCartoTile(z, tx0 + dx, ty0 + dy);
+    }
+
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => runOrderedHudMount("DOMContentLoaded"), { once: true });
+    else runOrderedHudMount("immediate");
+    window.addEventListener("load", () => runOrderedHudMount("load"), { once: true });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastFrameTs = performance.now(); runOrderedHudMount("visibility"); } });
 
     setInterval(() => {
-      document.getElementById('clock').textContent = new Date().toLocaleTimeString();
-      document.getElementById('netStatus').textContent = navigator.onLine ? 'NET: ONLINE' : 'NET: OFFLINE';
-    }, 500);
-
-    const FALLBACK_STYLE = {
-      version: 8,
-      sources: {
-        osm: {
-          type: 'raster',
-          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-          tileSize: 256,
-          attribution: '© OpenStreetMap'
-        }
-      },
-      layers: [{ id: 'osm-base', type: 'raster', source: 'osm' }]
-    };
-
-    const HOME = [-112.01, 41.18];
-    let is3DEnabled = true;
-
-    const map = new maplibregl.Map({
-      container: 'map',
-      style: window.HUD_STYLE_URL || FALLBACK_STYLE,
-      center: HOME,
-      zoom: 15.5,
-      pitch: 0,
-      bearing: 0,
-      dragRotate: false,
-      pitchWithRotate: false,
-      touchPitch: false
-    });
-
-    function sanitize3DExtrusions(enable3D) {
-      const style = map.getStyle();
-      if (!style || !Array.isArray(style.layers)) return [];
-      const inspected = [];
-
-      for (const layer of style.layers) {
-        if (layer.type !== 'fill-extrusion') continue;
-        const looksLikeBuilding =
-          /building/i.test(layer.id) &&
-          !/grid|tile|debug|box|bound/i.test(layer.id);
-
-        if (!looksLikeBuilding) {
-          map.setLayoutProperty(layer.id, 'visibility', 'none');
-          inspected.push({ id: layer.id, action: 'hidden-non-building' });
-          continue;
-        }
-
-        map.setLayoutProperty(layer.id, 'visibility', enable3D ? 'visible' : 'none');
-        try {
-          map.setMinZoom(layer.id, 15);
-          map.setPaintProperty(layer.id, 'fill-extrusion-color', '#334155');
-          map.setPaintProperty(layer.id, 'fill-extrusion-opacity', 0.5);
-          map.setPaintProperty(layer.id, 'fill-extrusion-vertical-gradient', true);
-          map.setPaintProperty(layer.id, 'fill-extrusion-height', [
-            'case',
-            ['has', 'render_height'], ['min', ['to-number', ['get', 'render_height']], 120],
-            ['has', 'height'], ['min', ['to-number', ['get', 'height']], 120],
-            0
-          ]);
-        } catch (err) {
-          logEvent('3D_PATCH_WARN', { id: layer.id, error: err.message });
-        }
-        inspected.push({ id: layer.id, action: enable3D ? 'enabled-clamped' : 'disabled' });
+      hudMountState.watchdogTicks++;
+      updateNetBadge();
+      const stalled = !hudMountState.loopRunning || (performance.now() - hudMountState.lastFrameTs > 2500);
+      if (canvas.width < 4 || canvas.height < 4 || stalled) {
+        ensureMapSurfaceReady(stalled ? "loop-stall" : "canvas-empty");
+        if (stalled) { lastFrameTs = performance.now(); requestAnimationFrame(frame); }
       }
-
-      logEvent('3D_AUDIT', inspected);
-      return inspected;
-    }
-
-    function attachAxisLockedSwipe(targetMap, wrapEl) {
-      const hudEl = document.getElementById('gestureHud');
-      const LOCK_PX = 10;
-      const ROT_SENS = 0.35;
-      const PITCH_SENS = 0.30;
-      const MIN_PITCH = 0;
-      const MAX_PITCH = 65;
-
-      let pointerId = null;
-      let startX = 0;
-      let startY = 0;
-      let baseBearing = 0;
-      let basePitch = 0;
-      let axis = null;
-
-      const updateHud = () => {
-        hudEl.textContent =
-          `AXIS: ${(axis || 'IDLE').toUpperCase()} · ROT ${Math.round(targetMap.getBearing())}° · PITCH ${Math.round(targetMap.getPitch())}°`;
-      };
-
-      wrapEl.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('button')) return;
-        pointerId = e.pointerId;
-        wrapEl.setPointerCapture(pointerId);
-        startX = e.clientX;
-        startY = e.clientY;
-        baseBearing = targetMap.getBearing();
-        basePitch = targetMap.getPitch();
-        axis = null;
-        updateHud();
-      });
-
-      wrapEl.addEventListener('pointermove', (e) => {
-        if (e.pointerId !== pointerId) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-
-        if (!axis) {
-          if (Math.hypot(dx, dy) < LOCK_PX) return;
-          axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-          startX = e.clientX;
-          startY = e.clientY;
-          baseBearing = targetMap.getBearing();
-          basePitch = targetMap.getPitch();
-          logEvent('AXIS_LOCK', { axis });
-        }
-
-        if (axis === 'x') {
-          targetMap.setBearing((baseBearing + (e.clientX - startX) * ROT_SENS) % 360);
-        } else {
-          targetMap.setPitch(
-            Math.max(MIN_PITCH, Math.min(MAX_PITCH, basePitch - (e.clientY - startY) * PITCH_SENS))
-          );
-        }
-        updateHud();
-      });
-
-      const release = (e) => {
-        if (e.pointerId !== pointerId) return;
-        if (wrapEl.hasPointerCapture(pointerId)) wrapEl.releasePointerCapture(pointerId);
-        pointerId = null;
-        axis = null;
-        updateHud();
-      };
-
-      wrapEl.addEventListener('pointerup', release);
-      wrapEl.addEventListener('pointercancel', release);
-    }
-
-    map.on('load', () => {
-      sanitize3DExtrusions(is3DEnabled);
-      attachAxisLockedSwipe(map, document.getElementById('mapWrap'));
-      window.__HUD_AUDIT__ = () => ({
-        version: '2.1-rc3',
-        center: map.getCenter(),
-        zoom: map.getZoom(),
-        bearing: map.getBearing(),
-        pitch: map.getPitch(),
-        extrusionLayers: sanitize3DExtrusions(is3DEnabled),
-        logCount: logs.length
-      });
-      logEvent('MAP_READY', window.__HUD_AUDIT__());
-    });
-
-    document.getElementById('btnZoomIn').onclick = () => map.zoomIn();
-    document.getElementById('btnZoomOut').onclick = () => map.zoomOut();
-    document.getElementById('btnCenter').onclick = () => map.easeTo({ center: HOME, bearing: 0, pitch: 0 });
-    document.getElementById('btnSrch').onclick = () => window.HUD_EXT.onSearchClick?.(map);
-    document.getElementById('btnPoi').onclick = () => window.HUD_EXT.onPoiClick?.(map);
-    document.getElementById('btnBle').onclick = () => window.HUD_EXT.onBleClick?.();
-    document.querySelectorAll('[data-media]').forEach((btn) => {
-      btn.onclick = () => window.HUD_EXT.onMediaAction?.(btn.dataset.media);
-    });
-    document.getElementById('btn3d').onclick = (e) => {
-      is3DEnabled = !is3DEnabled;
-      e.currentTarget.classList.toggle('active', is3DEnabled);
-      const layers = sanitize3DExtrusions(is3DEnabled);
-      if (is3DEnabled && layers.length === 0) {
-        map.easeTo({ pitch: 45, duration: 300 });
-        logEvent('3D_FALLBACK', 'No fill-extrusion building layers in current style; pitch-only 3D mode active.');
-      } else if (!is3DEnabled) {
-        map.easeTo({ pitch: 0, duration: 300 });
-      }
-    };
-    document.getElementById('btnLog').onclick = () => document.getElementById('logDrawer').classList.add('open');
-    document.getElementById('btnCloseLog').onclick = () => document.getElementById('logDrawer').classList.remove('open');
+      const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
+      const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
+      const tx = Math.floor(center.x / TILE_SIZE), ty = Math.floor(center.y / TILE_SIZE);
+      const key = `${z}/${((tx % (1 << z)) + (1 << z)) % (1 << z)}/${ty}`;
+      const entry = tileCache.get(key);
+      if (!entry || (!entry.loaded && !entry.loading && isOnline)) getCartoTile(z, tx, ty);
+    }, 3000);
   </script>
 </body>
 </html>
