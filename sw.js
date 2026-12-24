@@ -1,8 +1,9 @@
-const CACHE_NAME = 'bk2-hud-2.1-rc2';
+const CACHE_NAME = 'bk2-hud-2.1-rc3';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './sw.js'
+  './sw.js',
+  './manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,18 +33,25 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const isSameOrigin = url.origin === self.location.origin;
 
-  // Never cache map tiles/API responses or cross-origin telemetry
+  // Never cache map tiles, vector styles, APIs, or cross-origin telemetry
   if (!isSameOrigin || /\/(tiles|vector|style|api)\b/i.test(url.pathname)) {
     return;
   }
 
-  // Network-first for HTML and SW script so patches don't get stuck
-  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/sw.js')) {
+  // Network-first for HTML, manifest, and SW so updates propagate cleanly
+  if (
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/sw.js') ||
+    url.pathname.endsWith('/manifest.json')
+  ) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
           return res;
         })
         .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
@@ -51,7 +59,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static same-origin assets
+  // Stale-while-revalidate for same-origin static assets
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)
