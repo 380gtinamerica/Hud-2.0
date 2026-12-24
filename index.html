@@ -1328,7 +1328,7 @@
       if (canvas.width !== Math.round(r.width * canvasDpr) || canvas.height !== Math.round(r.height * canvasDpr)) resizeCanvas();
       ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
       ctx.clearRect(0, 0, r.width, r.height);
-      ctx.fillStyle = "#07101f";
+      ctx.fillStyle = "#0c1526";
       ctx.fillRect(0, 0, r.width, r.height);
 
       const cx = r.width / 2, cy = r.height * 0.64;
@@ -1372,7 +1372,7 @@
       const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
       const centerWorld = { x: baseWorld.x, y: baseWorld.y };
 
-      // v43: Cockpit-hood perspective + subdivided affine triangle mesh
+      // v44: Cockpit-hood perspective + centroid-dilated affine triangle mesh
       const viewYawRad = (viewYawDeg * Math.PI) / 180;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
       const cosYaw = Math.cos(courseYawRad);
@@ -1447,7 +1447,7 @@
       });
       ctx.restore();
 
-      // 2) Cartographic tiles warped via subdivided affine triangle mesh
+      // 2) Cartographic tiles warped via centroid-dilated affine triangle mesh
       const overdrawPx = 220;
       const minTileX = Math.floor((centerWorld.x - (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileX = Math.floor((centerWorld.x + (r.width / 2 + overdrawPx) / tileScale) / TILE_SIZE);
@@ -1465,20 +1465,29 @@
         const e = (x0 * (u1 * v2 - u2 * v1) + x1 * (u2 * v0 - u0 * v2) + x2 * (u0 * v1 - u1 * v0)) / denom;
         const f = (y0 * (u1 * v2 - u2 * v1) + y1 * (u2 * v0 - u0 * v2) + y2 * (u0 * v1 - u1 * v0)) / denom;
 
+        const cxTri = (x0 + x1 + x2) / 3;
+        const cyTri = (y0 + y1 + y2) / 3;
+        const bleedPx = 1.25;
+        const dilate = (x, y) => {
+          const dx = x - cxTri;
+          const dy = y - cyTri;
+          const len = Math.hypot(dx, dy) || 1;
+          return [x + (dx / len) * bleedPx, y + (dy / len) * bleedPx];
+        };
+        const [dx0, dy0] = dilate(x0, y0);
+        const [dx1, dy1] = dilate(x1, y1);
+        const [dx2, dy2] = dilate(x2, y2);
+
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo(dx0, dy0);
+        ctx.lineTo(dx1, dy1);
+        ctx.lineTo(dx2, dy2);
         ctx.closePath();
         ctx.clip();
-        ctx.lineJoin = "round";
-        ctx.lineWidth = 0.8;
-        ctx.strokeStyle = "rgba(7, 16, 31, 0.35)";
-        ctx.stroke();
 
         ctx.transform(a, b, c, d, e, f);
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        ctx.drawImage(img, sx, sy, sw, sh, -0.5, -0.5, sw + 1, sh + 1);
         ctx.restore();
       }
 
@@ -1518,7 +1527,7 @@
         }
       }
 
-      const meshGridN = viewPitchDeg > 20 ? 3 : 2;
+      const meshGridN = viewPitchDeg > 35 ? 4 : (viewPitchDeg > 12 ? 3 : 2);
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
           const entry = getCartoTile(z, tx, ty);
@@ -1665,7 +1674,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v43)"))
+          .then(() => log("Service Worker active (bk2-hud-v44)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1911,7 +1920,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v43",
+      version: "v44",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
