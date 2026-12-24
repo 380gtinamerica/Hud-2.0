@@ -1011,28 +1011,33 @@
 
     // Pre-cache current corridor tiles into IndexedDB + Service Worker
     async function cacheCurrentArea() {
-      const z = 14;
-      const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
-      const tx0 = Math.floor(center.x / TILE_SIZE);
-      const ty0 = Math.floor(center.y / TILE_SIZE);
+      const zooms = [13, 14, 15];
       let count = 0;
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          getCartoTile(z, tx0 + dx, ty0 + dy);
-          count++;
+      for (const z of zooms) {
+        const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
+        const tx0 = Math.floor(center.x / TILE_SIZE);
+        const ty0 = Math.floor(center.y / TILE_SIZE);
+        const radius = z === 14 ? 2 : 1;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            getCartoTile(z, tx0 + dx, ty0 + dy);
+            count++;
+          }
         }
       }
-      log(`Pre-caching ${count} corridor tiles (z${z}) for offline driving`);
+      log(`Pre-caching ${count} corridor tiles (z13-z15) for offline driving`);
     }
 
     const canvas = $("hud-canvas");
     const ctx = canvas.getContext("2d");
+    let canvasDpr = 1;
     function resizeCanvas() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const r = canvas.getBoundingClientRect();
-      canvas.width = Math.max(1, r.width * dpr);
-      canvas.height = Math.max(1, r.height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (r.width < 2 || r.height < 2) return;
+      canvasDpr = dpr;
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
     }
     window.addEventListener("resize", resizeCanvas);
     resizeCanvas();
@@ -1121,6 +1126,11 @@
       lastFrameTs = now;
 
       const r = canvas.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) { requestAnimationFrame(frame); return; }
+      if (canvas.width !== Math.round(r.width * canvasDpr) || canvas.height !== Math.round(r.height * canvasDpr)) {
+        resizeCanvas();
+      }
+      ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
       ctx.clearRect(0, 0, r.width, r.height);
       ctx.fillStyle = "#07101f";
       ctx.fillRect(0, 0, r.width, r.height);
@@ -1183,55 +1193,93 @@
       const minTileY = Math.floor((centerWorld.y - (r.height / 2) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2) / tileScale) / TILE_SIZE);
 
-      // Draw cached/online raster tiles
-      let anyTileLoaded = false;
+      // 1) Base offline vector grid + Wasatch Front corridors (prevents blank strips on partial/offline zoom)
+      ctx.save();
+      const block = TILE_SIZE * tileScale;
+      const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
+      const sy = ((cy - (centerWorld.y * tileScale) % block) % block + block) % block;
+      ctx.fillStyle = "#0a162a";
+      for (let x = sx - block; x < r.width + block; x += block) {
+        for (let y = sy - block; y < r.height + block; y += block) {
+          ctx.fillRect(x + 8, y + 8, Math.max(0, block - 16), Math.max(0, block - 16));
+        }
+      }
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1.6;
+      for (let x = sx; x < r.width; x += block / 2) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, r.height); ctx.stroke();
+      }
+      for (let y = sy; y < r.height; y += block / 2) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke();
+      }
+      OFFLINE_CORRIDORS.forEach((cor) => {
+        ctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.65)" : "rgba(59, 130, 246, 0.58)";
+        ctx.lineWidth = cor.kind === "highway" ? 5.0 : 3.2;
+        ctx.beginPath();
+        cor.pts.forEach(([lat, lon], i) => {
+          const wp = lonLatToWorldPx(lon, lat, z);
+          const px = cx + (wp.x - centerWorld.x) * tileScale;
+          const py = cy + (wp.y - centerWorld.y) * tileScale;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 2) Parent-tile overzoom fallback (z-1..z-3) & child (z+1) so zooming never blanks out
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
-          const entry = getCartoTile(z, tx, ty);
           const dx = cx + (tx * TILE_SIZE - centerWorld.x) * tileScale;
           const dy = cy + (ty * TILE_SIZE - centerWorld.y) * tileScale;
           const dw = TILE_SIZE * tileScale + 0.6;
           const dh = TILE_SIZE * tileScale + 0.6;
+          const entry = getCartoTile(z, tx, ty);
+          let drew = false;
           if (entry && entry.loaded && entry.img) {
-            anyTileLoaded = true;
             ctx.drawImage(entry.img, dx, dy, dw, dh);
+            drew = true;
+          }
+          if (!drew) {
+            // Try ancestor tiles (z-1, z-2, z-3) for smooth zoom-in fallback
+            let fallbackDrew = false;
+            for (let dz = 1; dz <= 3 && !fallbackDrew; dz++) {
+              const pz = z - dz;
+              if (pz < 1) break;
+              const factor = 1 << dz;
+              const ptx = Math.floor(tx / factor);
+              const pty = Math.floor(ty / factor);
+              const pMax = 1 << pz;
+              const pwx = ((ptx % pMax) + pMax) % pMax;
+              if (pty < 0 || pty >= pMax) continue;
+              const pKey = `${pz}/${pwx}/${pty}`;
+              const pEntry = tileCache.get(pKey);
+              if (pEntry && pEntry.loaded && pEntry.img) {
+                const subSpan = TILE_SIZE / factor;
+                const subX = (((tx % factor) + factor) % factor) * subSpan;
+                const subY = (((ty % factor) + factor) % factor) * subSpan;
+                ctx.drawImage(pEntry.img, subX, subY, subSpan, subSpan, dx, dy, dw, dh);
+                fallbackDrew = true;
+              }
+            }
+            // Try child tiles (z+1) for smooth zoom-out fallback
+            if (!fallbackDrew && z < 18) {
+              const cz = z + 1;
+              const cMax = 1 << cz;
+              for (let oy = 0; oy < 2; oy++) {
+                for (let ox = 0; ox < 2; ox++) {
+                  const ctxTile = tx * 2 + ox;
+                  const ctyTile = ty * 2 + oy;
+                  const cwx = ((ctxTile % cMax) + cMax) % cMax;
+                  if (ctyTile < 0 || ctyTile >= cMax) continue;
+                  const cEntry = tileCache.get(`${cz}/${cwx}/${ctyTile}`);
+                  if (cEntry && cEntry.loaded && cEntry.img) {
+                    ctx.drawImage(cEntry.img, dx + ox * (dw / 2), dy + oy * (dh / 2), dw / 2 + 0.4, dh / 2 + 0.4);
+                  }
+                }
+              }
+            }
           }
         }
-      }
-
-      // Always render crisp offline Wasatch Front corridors & city blocks when tiles aren't loaded
-      if (!anyTileLoaded) {
-        ctx.save();
-        const block = TILE_SIZE * tileScale;
-        const sx = ((cx - (centerWorld.x * tileScale) % block) % block + block) % block;
-        const sy = ((cy - (centerWorld.y * tileScale) % block) % block + block) % block;
-        ctx.fillStyle = "#0a162a";
-        for (let x = sx - block; x < r.width + block; x += block) {
-          for (let y = sy - block; y < r.height + block; y += block) {
-            ctx.fillRect(x + 8, y + 8, Math.max(0, block - 16), Math.max(0, block - 16));
-          }
-        }
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
-        ctx.lineWidth = 2;
-        for (let x = sx; x < r.width; x += block / 2) {
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, r.height); ctx.stroke();
-        }
-        for (let y = sy; y < r.height; y += block / 2) {
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke();
-        }
-        OFFLINE_CORRIDORS.forEach((cor) => {
-          ctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.68)" : "rgba(59, 130, 246, 0.62)";
-          ctx.lineWidth = cor.kind === "highway" ? 5.5 : 3.5;
-          ctx.beginPath();
-          cor.pts.forEach(([lat, lon], i) => {
-            const wp = lonLatToWorldPx(lon, lat, z);
-            const px = cx + (wp.x - centerWorld.x) * tileScale;
-            const py = cy + (wp.y - centerWorld.y) * tileScale;
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          });
-          ctx.stroke();
-        });
-        ctx.restore();
       }
 
       // Active Route polyline + remaining highlight + destination pin
@@ -1326,8 +1374,9 @@
     // Service Worker registration
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
+        if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v23)"))
+          .then(() => log("Service Worker active (bk2-hud-v24)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
