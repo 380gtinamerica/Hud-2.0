@@ -472,7 +472,8 @@
     window.addEventListener("offline", () => { updateNetBadge(); log("Offline mode active — using cached & vector road engine"); });
 
     // IndexedDB persistent store for map tiles & saved routes
-    const IDB_NAME = "bk2_hud_offline_db";
+    const IDB_NAME = "bk2_hud_offline_db_v2";
+    try { if ("indexedDB" in window) indexedDB.deleteDatabase("bk2_hud_offline_db"); } catch {}
     const IDB_VER = 1;
     let idbPromise = null;
     function openOfflineDB() {
@@ -996,8 +997,7 @@
     function getTileProviders(z, wx, y) {
       const sub = SUBDOMAINS[(wx + y) % SUBDOMAINS.length];
       return [
-        `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${wx}/${y}.png`,
-        `https://tile.openstreetmap.org/${z}/${wx}/${y}.png`,
+        `https://${sub}.tile.openstreetmap.org/${z}/${wx}/${y}.png`,
         `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${wx}`
       ];
     }
@@ -1567,7 +1567,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v30)"))
+          .then(() => log("Service Worker active (bk2-hud-v31)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
