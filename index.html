@@ -1327,7 +1327,7 @@
       if (canvas.width !== Math.round(r.width * canvasDpr) || canvas.height !== Math.round(r.height * canvasDpr)) resizeCanvas();
       ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
       ctx.clearRect(0, 0, r.width, r.height);
-      ctx.fillStyle = "#0c1526";
+      ctx.fillStyle = "#0b1424";
       ctx.fillRect(0, 0, r.width, r.height);
 
       const cx = r.width / 2, cy = r.height * 0.64;
@@ -1371,9 +1371,10 @@
       const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
       const centerWorld = { x: baseWorld.x, y: baseWorld.y };
 
-      // v46: Seam-free offscreen ground plane + horizontal perspective scanline strips
+      // v47: Overscanned offscreen ground + monotonic frustum scanlines (zero triangles, no edge leaks)
       const groundCanvas = frame._groundCanvas || (frame._groundCanvas = document.createElement("canvas"));
-      const groundSize = Math.ceil(Math.hypot(r.width, r.height) * 1.45) + 256;
+      const diag = Math.ceil(Math.hypot(r.width, r.height));
+      const groundSize = Math.ceil(diag * 1.85) + 320;
       if (groundCanvas.width !== groundSize || groundCanvas.height !== groundSize) {
         groundCanvas.width = groundSize;
         groundCanvas.height = groundSize;
@@ -1387,8 +1388,7 @@
       const sinYaw = Math.sin(courseYawRad);
 
       gctx.setTransform(1, 0, 0, 1, 0, 0);
-      gctx.clearRect(0, 0, groundSize, groundSize);
-      gctx.fillStyle = "#0c1526";
+      gctx.fillStyle = "#0b1424";
       gctx.fillRect(0, 0, groundSize, groundSize);
 
       gctx.save();
@@ -1396,7 +1396,7 @@
       gctx.rotate(courseYawRad);
       gctx.scale(tileScale, tileScale);
 
-      const gSpan = (groundSize / tileScale) * 0.75;
+      const gSpan = (groundSize / tileScale) * 0.72;
       const tMinX = Math.floor((centerWorld.x - gSpan) / TILE_SIZE);
       const tMaxX = Math.floor((centerWorld.x + gSpan) / TILE_SIZE);
       const tMinY = Math.floor((centerWorld.y - gSpan) / TILE_SIZE);
@@ -1409,7 +1409,7 @@
           const entry = getCartoTile(z, tx, ty);
           let drew = false;
           if (entry && entry.loaded && entry.img) {
-            gctx.drawImage(entry.img, dx - 0.5, dy - 0.5, TILE_SIZE + 1, TILE_SIZE + 1);
+            gctx.drawImage(entry.img, dx - 0.75, dy - 0.75, TILE_SIZE + 1.5, TILE_SIZE + 1.5);
             drew = true;
           }
           if (!drew) {
@@ -1423,7 +1423,7 @@
                 const subSpan = TILE_SIZE / factor;
                 const sx = (((tx % factor) + factor) % factor) * subSpan;
                 const sy = (((ty % factor) + factor) % factor) * subSpan;
-                gctx.drawImage(pEntry.img, sx, sy, subSpan, subSpan, dx - 0.5, dy - 0.5, TILE_SIZE + 1, TILE_SIZE + 1);
+                gctx.drawImage(pEntry.img, sx, sy, subSpan, subSpan, dx - 0.75, dy - 0.75, TILE_SIZE + 1.5, TILE_SIZE + 1.5);
                 break;
               }
             }
@@ -1431,9 +1431,9 @@
         }
       }
 
-      // Offline corridors on the flat ground layer
+      // Corridors + route baked into the same flat layer
       OFFLINE_CORRIDORS.forEach((cor) => {
-        gctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.58)" : "rgba(59, 130, 246, 0.5)";
+        gctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.55)" : "rgba(59, 130, 246, 0.45)";
         gctx.lineWidth = (cor.kind === "highway" ? 4.2 : 2.6) / tileScale;
         gctx.beginPath();
         cor.pts.forEach(([lat, lon], idx) => {
@@ -1445,7 +1445,6 @@
         gctx.stroke();
       });
 
-      // Route polyline on the flat ground layer
       if (coords) {
         gctx.strokeStyle = "rgba(59, 130, 246, 0.45)";
         gctx.lineWidth = 8 / tileScale;
@@ -1473,32 +1472,54 @@
       }
       gctx.restore();
 
-      // Project groundCanvas with horizontal perspective strips (zero triangle seams)
-      const tiltFactor = Math.sin(pitchRad) * 0.42;
-      const strips = viewPitchDeg > 4 ? 32 : 1;
-      for (let i = 0; i < strips; i++) {
-        const t0 = i / strips;
-        const t1 = (i + 1) / strips;
-        const sy0 = t0 * groundSize;
-        const sh = Math.max(1, (t1 - t0) * groundSize);
+      // Monotonic perspective projection (no edge-leak gaps)
+      const pitchT = Math.max(0, Math.min(1, viewPitchDeg / 62));
+      if (pitchT < 0.03) {
+        ctx.drawImage(groundCanvas, gMid - r.width * 0.5, gMid - pivotY, r.width, r.height, 0, 0, r.width, r.height);
+      } else {
+        const horizonY = r.height * (0.24 - pitchT * 0.14);
+        const bottomY = r.height;
+        const strips = 48;
+        const nearScale = 1.18;
+        const farScale = 0.56 - pitchT * 0.16;
 
-        const yRel0 = (t0 - 0.5) * r.height * 1.45;
-        const yRel1 = (t1 - 0.5) * r.height * 1.45;
+        const invNear = 1 / nearScale;
+        const invFar = 1 / farScale;
+        const groundSpanY = r.height * 1.15;
 
-        const d0 = Math.max(0.45, 1 - (-yRel0 * tiltFactor) / Math.max(320, r.height));
-        const d1 = Math.max(0.45, 1 - (-yRel1 * tiltFactor) / Math.max(320, r.height));
+        for (let i = 0; i < strips; i++) {
+          const v0 = i / strips;
+          const v1 = (i + 1) / strips;
+          const y0 = horizonY + (bottomY - horizonY) * v0;
+          const y1 = horizonY + (bottomY - horizonY) * v1;
 
-        const dy0 = pivotY + (yRel0 * pitchScaleY) / d0;
-        const dy1 = pivotY + (yRel1 * pitchScaleY) / d1;
-        const dh = Math.max(1.2, dy1 - dy0 + 0.6);
-        const scaleX = 1 / ((d0 + d1) * 0.5);
-        const drawW = groundSize * scaleX;
+          const invZ0 = invFar + (invNear - invFar) * Math.pow(v0, 1.35);
+          const invZ1 = invFar + (invNear - invFar) * Math.pow(v1, 1.35);
+          const z0 = 1 / invZ0;
+          const z1 = 1 / invZ1;
 
-        ctx.drawImage(
-          groundCanvas,
-          0, sy0, groundSize, sh,
-          cx - drawW * 0.5, dy0, drawW, dh
-        );
+          const gY0 = (v0 - 0.78) * groundSpanY;
+          const gY1 = (v1 - 0.78) * groundSpanY;
+          const sy = gMid + gY0;
+          const sh = Math.max(1, gY1 - gY0);
+
+          const scaleMid = (z0 + z1) * 0.5;
+          const drawW = r.width * scaleMid * 1.35;
+          const drawH = Math.max(1.5, y1 - y0 + 0.9);
+
+          ctx.drawImage(
+            groundCanvas,
+            gMid - (r.width * 0.675), sy, r.width * 1.35, sh,
+            cx - drawW * 0.5, y0, drawW, drawH
+          );
+        }
+
+        const fog = ctx.createLinearGradient(0, 0, 0, horizonY + 42);
+        fog.addColorStop(0, "#060b14");
+        fog.addColorStop(0.65, "rgba(6, 11, 20, 0.55)");
+        fog.addColorStop(1, "rgba(6, 11, 20, 0)");
+        ctx.fillStyle = fog;
+        ctx.fillRect(0, 0, r.width, horizonY + 42);
       }
 
       // Helper for screen-space overlays (destination pin, POI, 3D blocks)
@@ -1624,7 +1645,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v46)"))
+          .then(() => log("Service Worker active (bk2-hud-v47)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1870,7 +1891,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v46",
+      version: "v47",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
