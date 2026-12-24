@@ -66,7 +66,7 @@
     .col-left  {
       grid-area: left;
       display: grid;
-      grid-template-rows: minmax(0, 1fr) auto auto;
+      grid-template-rows: 108px minmax(0, 1fr) auto;
       gap: 6px;
       min-height: 0;
       height: 100%;
@@ -294,11 +294,11 @@
       <!-- LEFT COLUMN: Expanded Media Deck, Compact Coolant/Oil Temp, Battery Voltage -->
       <section class="col-left">
         <div class="card media-card">
-          <div class="media-inner" style="justify-content:center; gap:10px;">
+          <div class="media-inner" style="justify-content:center; gap:6px; padding:7px 9px;">
             <div class="label">Media Launcher</div>
-            <div class="media-btns" style="grid-template-columns:1fr; gap:8px;">
-              <button id="btn-yt" class="media-btn yt" type="button" style="padding:11px; font-size:0.82rem;">YouTube Music</button>
-              <button id="btn-sp" class="media-btn sp" type="button" style="padding:11px; font-size:0.82rem;">Spotify</button>
+            <div class="media-btns" style="grid-template-columns:1fr 1fr; gap:6px;">
+              <button id="btn-yt" class="media-btn yt" type="button" style="padding:8px 6px; font-size:0.74rem;">YouTube Music</button>
+              <button id="btn-sp" class="media-btn sp" type="button" style="padding:8px 6px; font-size:0.74rem;">Spotify</button>
             </div>
           </div>
         </div>
@@ -326,7 +326,7 @@
             <span class="label">Battery Voltage</span>
             <span id="batt-status" class="label">12V BUS</span>
           </div>
-          <div><span id="batt-val" class="val batt-ok">14.1</span><span class="unit">V</span></div>
+          <div><span id="batt-val" class="val batt-fault">0.0</span><span class="unit">V</span></div>
         </div>
       </section>
 
@@ -508,7 +508,7 @@
       applyOilWarmup(oilF, gear);
     }
 
-    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 174, oilF: 162, iatF: 52, ambientF: 38, volts: 14.1, gear: "--" });
+    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 174, oilF: 162, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
 
     // Demo 1st-4th gear pull
     let demoOn = false;
@@ -1010,7 +1010,7 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v21)"))
+          .then(() => log("Service Worker active (bk2-hud-v22)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1108,8 +1108,6 @@
         }
       });
     })();
-
   </script>
 </body>
-
 </html>
