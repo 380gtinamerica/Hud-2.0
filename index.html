@@ -1376,7 +1376,7 @@
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
-      // v39: Rotate world by active course + user yaw around HUD pivot, then foreshorten forward/back pitch
+      // v39/v40: Rotate world by active course + user yaw around HUD pivot, then foreshorten forward/back pitch
       const pivotY = cy + horizonShiftY;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
       ctx.save();
@@ -1523,16 +1523,14 @@
       }
       ctx.restore();
 
+      // v40: Horizon fade stays anchored to screen north (unrotated in canvas space)
       if (viewPitchDeg > 4) {
-        ctx.save();
-        ctx.translate(cx, pivotY);
-        ctx.rotate(courseYawRad);
-        const hGrad = ctx.createLinearGradient(0, -pivotY, 0, -pivotY + r.height * 0.28);
-        hGrad.addColorStop(0, `rgba(6, 11, 20, ${Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2)})`);
+        const horizonAlpha = Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2);
+        const hGrad = ctx.createLinearGradient(0, 0, 0, Math.max(40, pivotY * 0.62));
+        hGrad.addColorStop(0, `rgba(6, 11, 20, ${horizonAlpha})`);
         hGrad.addColorStop(1, "rgba(6, 11, 20, 0)");
         ctx.fillStyle = hGrad;
-        ctx.fillRect(-r.width * 1.5, -pivotY - r.height * 0.5, r.width * 3, r.height * 0.85);
-        ctx.restore();
+        ctx.fillRect(0, 0, r.width, pivotY);
       }
 
       // Car locked to screen north (0 deg) at the HUD pivot
@@ -1555,7 +1553,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v39)"))
+          .then(() => log("Service Worker active (bk2-hud-v40)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1801,7 +1799,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v39",
+      version: "v40",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
