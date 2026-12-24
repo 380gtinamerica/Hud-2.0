@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json" />
+  <link rel="manifest" href="./manifest.json?v=47" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -1431,7 +1431,6 @@
         }
       }
 
-      // Corridors + route baked into the same flat layer
       OFFLINE_CORRIDORS.forEach((cor) => {
         gctx.strokeStyle = cor.kind === "highway" ? "rgba(245, 158, 11, 0.55)" : "rgba(59, 130, 246, 0.45)";
         gctx.lineWidth = (cor.kind === "highway" ? 4.2 : 2.6) / tileScale;
@@ -1472,7 +1471,6 @@
       }
       gctx.restore();
 
-      // Monotonic perspective projection (no edge-leak gaps)
       const pitchT = Math.max(0, Math.min(1, viewPitchDeg / 62));
       if (pitchT < 0.03) {
         ctx.drawImage(groundCanvas, gMid - r.width * 0.5, gMid - pivotY, r.width, r.height, 0, 0, r.width, r.height);
@@ -1522,7 +1520,6 @@
         ctx.fillRect(0, 0, r.width, horizonY + 42);
       }
 
-      // Helper for screen-space overlays (destination pin, POI, 3D blocks)
       const tiltStrength = Math.sin(pitchRad) * 0.45;
       const camDist = Math.max(340, r.height * 1.15);
       const fwdX = Math.sin(viewYawRad);
@@ -1547,7 +1544,6 @@
         };
       }
 
-      // 3) Projected 3D massing blocks
       if (showBuildings3D && viewPitchDeg > 8 && zoomLevel >= 1.35) {
         const pitchRatio = Math.min(1, (viewPitchDeg - 8) / 52);
         const block = TILE_SIZE * 0.5;
@@ -1574,7 +1570,6 @@
         ctx.restore();
       }
 
-      // 4) Destination pin & HUD banner updates
       if (coords) {
         const [destLon, destLat] = coords[coords.length - 1];
         const destWp = lonLatToWorldPx(destLon, destLat, z);
@@ -1615,7 +1610,6 @@
         });
       }
 
-      // Cockpit-hood horizon fog stays anchored to screen top
       if (viewPitchDeg > 4) {
         const horizonAlpha = Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2);
         const hGrad = ctx.createLinearGradient(0, 0, 0, Math.max(40, pivotY * 0.62));
@@ -1625,7 +1619,6 @@
         ctx.fillRect(0, 0, r.width, pivotY);
       }
 
-      // Car locked to screen north (0 deg) at the HUD pivot
       drawCoupe(cx, pivotY, 0, now, viewPitchDeg);
 
       if (demoOn) {
@@ -1644,8 +1637,11 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
-        navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v47)"))
+        navigator.serviceWorker.register("./sw.js?v=47", { scope: "./" })
+          .then((reg) => {
+            reg.update?.().catch(() => {});
+            log("Service Worker active (bk2-hud-v47)");
+          })
           .catch((e) => log("SW error: " + e.message));
       });
     }
