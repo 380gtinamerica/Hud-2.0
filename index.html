@@ -1334,7 +1334,6 @@
       const cx = r.width / 2, cy = r.height * 0.64;
       const pitchRad = (viewPitchDeg * Math.PI) / 180;
       const pitchScaleY = Math.max(0.44, Math.cos(pitchRad));
-      const yawRad = (viewYawDeg * Math.PI) / 180;
       const horizonShiftY = -(viewPitchDeg / 62) * (r.height * 0.08);
 
       let centerLon = liveGps.lon, centerLat = liveGps.lat, carHeading = liveGps.heading, coords = null;
@@ -1377,16 +1376,13 @@
       const minTileY = Math.floor((centerWorld.y - (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
       const maxTileY = Math.floor((centerWorld.y + (r.height / 2 + overdrawPx) / tileScale) / TILE_SIZE);
 
-      // Directional foreshortening aligned to the user's rotation angle (yawRad),
-      // then world heading rotation around the HUD pivot.
+      // v39: Rotate world by active course + user yaw around HUD pivot, then foreshorten forward/back pitch
       const pivotY = cy + horizonShiftY;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
       ctx.save();
       ctx.translate(cx, pivotY);
-      ctx.rotate(yawRad);
-      ctx.scale(1, pitchScaleY);
-      ctx.rotate(-yawRad);
       ctx.rotate(courseYawRad);
+      ctx.scale(1, pitchScaleY);
       ctx.translate(-cx, -pivotY);
 
       // 1) Subtle corridor grid lines
@@ -1530,12 +1526,12 @@
       if (viewPitchDeg > 4) {
         ctx.save();
         ctx.translate(cx, pivotY);
-        ctx.rotate(yawRad);
-        const hGrad = ctx.createLinearGradient(0, -pivotY, 0, -pivotY + r.height * 0.26);
+        ctx.rotate(courseYawRad);
+        const hGrad = ctx.createLinearGradient(0, -pivotY, 0, -pivotY + r.height * 0.28);
         hGrad.addColorStop(0, `rgba(6, 11, 20, ${Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2)})`);
         hGrad.addColorStop(1, "rgba(6, 11, 20, 0)");
         ctx.fillStyle = hGrad;
-        ctx.fillRect(-r.width, -pivotY, r.width * 2, r.height * 0.26);
+        ctx.fillRect(-r.width * 1.5, -pivotY - r.height * 0.5, r.width * 3, r.height * 0.85);
         ctx.restore();
       }
 
@@ -1559,7 +1555,7 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v38)"))
+          .then(() => log("Service Worker active (bk2-hud-v39)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1805,7 +1801,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v38",
+      version: "v39",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
