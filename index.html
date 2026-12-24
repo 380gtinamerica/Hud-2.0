@@ -367,7 +367,8 @@
           <div id="aa-route-bar" class="aa-route-bar">
             <span id="aa-route-summary">No active route</span>
             <div style="display:flex; gap:6px;">
-              <button id="aa-sim-route" class="btn active" type="button">Sim Drive</button>
+              <button id="aa-start-route" class="btn active" type="button">Start Route</button>
+              <button id="aa-sim-route" class="btn" type="button">Sim Drive</button>
               <button id="aa-clear-route" class="btn" type="button">Clear</button>
             </div>
           </div>
@@ -888,10 +889,27 @@
     document.querySelectorAll(".aa-chip").forEach((chip) => {
       chip.onclick = () => { $("aa-input").value = chip.dataset.q; runSearch(chip.dataset.q, false); };
     });
+    if ($("aa-start-route")) {
+      $("aa-start-route").onclick = () => {
+        if (!activeRoute) return;
+        routeSimActive = false;
+        panOffsetPx = { x: 0, y: 0 };
+        $("aa-sim-route").textContent = "Sim Drive";
+        $("aa-sim-route").classList.remove("active");
+        $("aa-start-route").classList.add("active");
+        $("btn-center")?.classList.add("active");
+        $("aa-banner").classList.add("active");
+        sheet.classList.remove("open");
+        log(`Live routing started: ${activeRoute.destName} (${liveGps.active ? "GPS locked" : "awaiting GPS"})`);
+      };
+    }
     $("aa-sim-route").onclick = () => {
       if (!activeRoute) return;
       routeSimActive = !routeSimActive;
       $("aa-sim-route").textContent = routeSimActive ? "Pause Drive" : "Sim Drive";
+      $("aa-sim-route").classList.toggle("active", routeSimActive);
+      $("aa-start-route")?.classList.toggle("active", !routeSimActive);
+      if (routeSimActive) sheet.classList.remove("open");
       log(routeSimActive ? "Route simulation driving" : "Route simulation paused");
     };
     $("aa-clear-route").onclick = () => {
@@ -903,7 +921,7 @@
     // Multi-provider Web Mercator Tile Engine + IndexedDB + ObjectURL LRU
     const TILE_SIZE = 256;
     const tileCache = new Map();
-    const MAX_MEM_TILES = 360;
+    const MAX_MEM_TILES = 1024;
     const SUBDOMAINS = ["a", "b", "c"];
     let tileErrorsLogged = 0;
 
@@ -1066,7 +1084,7 @@
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.15 : -0.15;
-      zoomLevel = Math.max(0.6, Math.min(2.4, +(zoomLevel + delta).toFixed(2)));
+      zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + delta).toFixed(2)));
     }, { passive: false });
 
     function drawCoupe(cx, cy, headingDeg, now = 0) {
@@ -1226,7 +1244,7 @@
       });
       ctx.restore();
 
-      // 2) Parent-tile overzoom fallback (z-1..z-3) & child (z+1) so zooming never blanks out
+      // 2) Parent-tile overzoom fallback (z-1 and z-2) so zooming never blanks out
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         for (let tx = minTileX; tx <= maxTileX; tx++) {
           const dx = cx + (tx * TILE_SIZE - centerWorld.x) * tileScale;
@@ -1252,8 +1270,9 @@
               const pwx = ((ptx % pMax) + pMax) % pMax;
               if (pty < 0 || pty >= pMax) continue;
               const pKey = `${pz}/${pwx}/${pty}`;
-              const pEntry = tileCache.get(pKey);
+              const pEntry = tileCache.get(pKey) || (dz === 1 && isOnline ? getCartoTile(pz, pwx, pty) : null);
               if (pEntry && pEntry.loaded && pEntry.img) {
+                ctx.imageSmoothingEnabled = true;
                 const subSpan = TILE_SIZE / factor;
                 const subX = (((tx % factor) + factor) % factor) * subSpan;
                 const subY = (((ty % factor) + factor) % factor) * subSpan;
@@ -1376,122 +1395,273 @@
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v24)"))
+          .then(() => log("Service Worker active (bk2-hud-v26)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
 
-    // ELM327 BLE GATT Telemetry Poller (safe, non-blocking)
+    // Read-Only OBD-II BLE Telemetry Translator & GATT Poller
     let obdPollTimer = null;
     let obdBusy = false;
+    let obdTranslatorMode = "AUTO"; // AUTO | ELM_ASCII | CAN_HEADER | PASSIVE_STREAM
+    let obdRawSamplesLogged = 0;
     const obdState = { rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
 
-    function parseElmResponse(hexStr, pid) {
-      const clean = hexStr.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
-      const idx = clean.indexOf("41" + pid);
+    const OBD_KNOWN_PROFILES = [
+      { name: "ELM-FFF0 (GearWrench/ELM)", svc: "0000fff0-0000-1000-8000-00805f9b34fb" },
+      { name: "ELM-FFE0 (HM-10/Veepeak)",   svc: "0000ffe0-0000-1000-8000-00805f9b34fb" },
+      { name: "OBDLINK-18F0 (Vgate/Carista)", svc: "000018f0-0000-1000-8000-00805f9b34fb" },
+      { name: "ELM-E781 (UART Bridge)",     svc: "e7810a71-73ae-499d-8c15-faa9aef0c3f2" },
+      { name: "NORDIC-NUS (BLE UART)",      svc: "6e400001-b5a3-f393-e0a9-e50e24dcca9e" },
+      { name: "ISSC-UART (Microchip)",      svc: "49535343-fe7d-4ae5-8fa9-9fafd205e455" }
+    ];
+
+    function normalizeHexStream(rawText, rawBytes) {
+      let ascii = String(rawText || "");
+      // Strip common ELM prompts, NULs, carriage/line noise, and ISO-TP line indices ("0:", "1:")
+      ascii = ascii.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f>]/g, " ");
+      // Extract hex byte pairs after CAN arbitration IDs (e.g. "7E8 03 41 0C 1A F8" or "18DAF110 03 41 0C")
+      const lines = ascii.split(/\r|\n/).map((l) => l.trim()).filter(Boolean);
+      const hexChunks = [];
+      for (const line of lines) {
+        if (/^(NO DATA|STOPPED|SEARCHING|ERROR|UNABLE|BUS INIT|\?)/i.test(line)) continue;
+        const tokens = line.split(/[^0-9A-Fa-f]+/).filter((t) => /^[0-9A-Fa-f]{2}$/.test(t));
+        if (tokens.length >= 2) {
+          // If first token looks like a 3-byte/4-byte CAN header fragment, keep pairs from 41xx onward
+          const joined = tokens.join("").toUpperCase();
+          const pIdx = joined.indexOf("41");
+          if (pIdx !== -1) hexChunks.push(joined.slice(pIdx));
+          else hexChunks.push(joined);
+        }
+      }
+      if (hexChunks.length) return hexChunks.join("");
+      // Fallback: raw binary frame translation (if dongle sends non-ASCII bytes)
+      if (rawBytes && rawBytes.length >= 3) {
+        let hex = "";
+        for (let i = 0; i < rawBytes.length; i++) {
+          hex += rawBytes[i].toString(16).padStart(2, "0").toUpperCase();
+        }
+        return hex;
+      }
+      return ascii.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+    }
+
+    function parseTranslatedPid(rawText, pid, rawBytes) {
+      const pidUpper = String(pid || "").toUpperCase();
+      const clean = normalizeHexStream(rawText, rawBytes);
+      // Standard Mode 01 response: 41 <PID> <A> [B]
+      let idx = clean.indexOf("41" + pidUpper);
+      // Tolerate single-nibble/header-shifted frames like 0341<PID> or 61<PID> on some clones
+      if (idx === -1) idx = clean.indexOf("61" + pidUpper);
       if (idx === -1) return null;
       const bytes = [];
-      for (let i = idx + 4; i + 1 < clean.length; i += 2) {
-        bytes.push(parseInt(clean.slice(i, i + 2), 16));
+      for (let i = idx + 4; i + 1 < clean.length && bytes.length < 4; i += 2) {
+        const val = parseInt(clean.slice(i, i + 2), 16);
+        if (Number.isNaN(val)) break;
+        bytes.push(val);
       }
-      return bytes;
+      return bytes.length ? bytes : null;
+    }
+
+    function parsePassiveTelemetryTokens(text) {
+      if (!text) return false;
+      let updated = false;
+      const rpmM = text.match(/\bRPM[:=\s]+(\d{3,4})\b/i);
+      if (rpmM) { obdState.rpm = Number(rpmM[1]); updated = true; }
+      const spdM = text.match(/\b(?:MPH|SPD)[:=\s]+(\d{1,3})\b/i);
+      if (spdM) { obdState.mph = Number(spdM[1]); updated = true; }
+      const vM = text.match(/(\d{1,2}\.\d)\s*V\b/i);
+      if (vM) { obdState.volts = Number(vM[1]); updated = true; }
+      return updated;
+    }
+
+    function applyPidToState(cmd, respText, respBytes) {
+      if (cmd === "ATRV") {
+        const m = String(respText || "").match(/(\d{1,2}(?:\.\d+)?)\s*V?/i);
+        if (m) {
+          const v = parseFloat(m[1]);
+          if (v >= 5 && v <= 20) { obdState.volts = v; return true; }
+        }
+        return false;
+      }
+      if (cmd === "010C") {
+        const b = parseTranslatedPid(respText, "0C", respBytes);
+        if (b && b.length >= 2) { obdState.rpm = ((b[0] * 256) + b[1]) / 4; return true; }
+      } else if (cmd === "010D") {
+        const b = parseTranslatedPid(respText, "0D", respBytes);
+        if (b && b.length >= 1) { obdState.mph = b[0] * 0.621371; return true; }
+      } else if (cmd === "0111") {
+        const b = parseTranslatedPid(respText, "11", respBytes);
+        if (b && b.length >= 1) { obdState.tps = (b[0] * 100) / 255; return true; }
+      } else if (cmd === "0105") {
+        const b = parseTranslatedPid(respText, "05", respBytes);
+        if (b && b.length >= 1) { obdState.coolantF = ((b[0] - 40) * 9) / 5 + 32; return true; }
+      } else if (cmd === "010F") {
+        const b = parseTranslatedPid(respText, "0F", respBytes);
+        if (b && b.length >= 1) { obdState.iatF = ((b[0] - 40) * 9) / 5 + 32; return true; }
+      } else if (cmd === "0146") {
+        const b = parseTranslatedPid(respText, "46", respBytes);
+        if (b && b.length >= 1) { obdState.ambientF = ((b[0] - 40) * 9) / 5 + 32; return true; }
+      } else if (cmd === "015C") {
+        const b = parseTranslatedPid(respText, "5C", respBytes);
+        if (b && b.length >= 1) { obdState.oilF = ((b[0] - 40) * 9) / 5 + 32; return true; }
+      }
+      return false;
+    }
+
+    async function discoverReadOnlyUart(server) {
+      let txChar = null, rxChar = null, profileName = "CUSTOM-GATT";
+      // 1. Check known OBD/UART profiles first
+      for (const p of OBD_KNOWN_PROFILES) {
+        try {
+          const svc = await server.getPrimaryService(p.svc);
+          const chars = await svc.getCharacteristics();
+          for (const c of chars) {
+            if (!txChar && (c.properties.write || c.properties.writeWithoutResponse)) txChar = c;
+            if (!rxChar && (c.properties.notify || c.properties.indicate)) rxChar = c;
+          }
+          if (rxChar) { profileName = p.name; break; }
+        } catch {}
+      }
+      // 2. Auto-detect across ALL exposed GATT services (read-only telemetry discovery)
+      if (!rxChar && server.getPrimaryServices) {
+        try {
+          const svcs = await server.getPrimaryServices();
+          for (const svc of svcs) {
+            const chars = await svc.getCharacteristics();
+            let localTx = null, localRx = null;
+            for (const c of chars) {
+              if (!localTx && (c.properties.write || c.properties.writeWithoutResponse)) localTx = c;
+              if (!localRx && (c.properties.notify || c.properties.indicate)) localRx = c;
+            }
+            if (localRx) {
+              rxChar = localRx;
+              txChar = localTx;
+              profileName = `AUTO(${svc.uuid.slice(0, 8)})`;
+              break;
+            }
+          }
+        } catch {}
+      }
+      return { txChar, rxChar, profileName };
     }
 
     async function startObdPolling(server) {
       stopObdPolling();
-      const svcUuids = [
-        "0000fff0-0000-1000-8000-00805f9b34fb",
-        "0000ffe0-0000-1000-8000-00805f9b34fb",
-        "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
-        "000018f0-0000-1000-8000-00805f9b34fb"
-      ];
-      let txChar = null, rxChar = null;
-      for (const uuid of svcUuids) {
-        try {
-          const svc = await server.getPrimaryService(uuid);
-          const chars = await svc.getCharacteristics();
-          for (const c of chars) {
-            if (c.properties.write || c.properties.writeWithoutResponse) txChar = c;
-            if (c.properties.notify || c.properties.indicate) rxChar = c;
-          }
-          if (txChar && rxChar) break;
-        } catch {}
-      }
-      if (!txChar || !rxChar) {
-        log("OBD GATT connected (no serial UART char found; awaiting custom stream)");
+      obdRawSamplesLogged = 0;
+      const { txChar, rxChar, profileName } = await discoverReadOnlyUart(server);
+      log(`OBD Translator profile: ${profileName} (TX=${txChar ? "OK" : "NONE"}, RX=${rxChar ? "OK" : "NONE"})`);
+
+      if (!rxChar) {
+        log("OBD GATT connected (no notify/indicate characteristic found)");
         return;
       }
-      let buf = "";
+
+      let textBuf = "";
+      let byteBuf = [];
       let resolveCmd = null;
+      let passiveHits = 0;
+
       await rxChar.startNotifications();
       rxChar.addEventListener("characteristicvaluechanged", (ev) => {
-        const chunk = new TextDecoder().decode(ev.target.value);
-        buf += chunk;
-        if (buf.includes(">") && resolveCmd) {
-          const out = buf;
-          buf = "";
+        const dv = ev.target.value;
+        const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+        const chunk = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        textBuf += chunk;
+        for (let i = 0; i < bytes.length; i++) byteBuf.push(bytes[i]);
+        if (byteBuf.length > 512) byteBuf = byteBuf.slice(-256);
+
+        if (obdRawSamplesLogged < 4) {
+          obdRawSamplesLogged++;
+          const hexPreview = Array.from(bytes.slice(0, 16)).map((b) => b.toString(16).padStart(2, "0")).join(" ");
+          log(`RX sample: "${chunk.trim().slice(0, 32)}" [${hexPreview}]`);
+        }
+
+        // Passive read-only telemetry translation if dongle streams without waiting for '>'
+        if (parsePassiveTelemetryTokens(textBuf)) {
+          passiveHits++;
+          updateTelemetry(obdState);
+          textBuf = "";
+          byteBuf = [];
+        }
+
+        if ((textBuf.includes(">") || textBuf.includes("\r")) && resolveCmd) {
+          const outText = textBuf;
+          const outBytes = byteBuf.slice();
+          textBuf = "";
+          byteBuf = [];
           const fn = resolveCmd;
           resolveCmd = null;
-          fn(out);
+          fn({ text: outText, bytes: outBytes });
         }
       });
 
-      const sendCmd = (cmd) => new Promise((resolve) => {
-        buf = "";
+      if (!txChar) {
+        obdTranslatorMode = "PASSIVE_STREAM";
+        log("Read-only PASSIVE_STREAM active (no TX write required)");
+        return;
+      }
+
+      const sendCmd = (cmd, term = "\r") => new Promise((resolve) => {
+        textBuf = "";
+        byteBuf = [];
         resolveCmd = resolve;
-        const payload = new TextEncoder().encode(cmd + "\r");
+        const payload = new TextEncoder().encode(cmd + term);
         const writer = txChar.writeValueWithoutResponse
           ? txChar.writeValueWithoutResponse(payload)
           : txChar.writeValue(payload);
         Promise.resolve(writer).catch(() => {});
-        setTimeout(() => { if (resolveCmd === resolve) { resolveCmd = null; resolve(""); } }, 700);
+        setTimeout(() => {
+          if (resolveCmd === resolve) {
+            const fallback = { text: textBuf, bytes: byteBuf.slice() };
+            textBuf = "";
+            byteBuf = [];
+            resolveCmd = null;
+            resolve(fallback);
+          }
+        }, 650);
       });
 
-      await sendCmd("ATZ");
-      await sendCmd("ATE0");
-      await sendCmd("ATL0");
-      await sendCmd("ATSP0");
-      log("ELM327 initialized — starting PID telemetry loop");
+      // Safe read-only ELM/CAN init probe
+      await sendCmd("ATZ", "\r");
+      await sendCmd("ATE0", "\r");
+      await sendCmd("ATL0", "\r");
+      await sendCmd("ATH1", "\r");
+      await sendCmd("ATSP0", "\r");
+
+      const probe = await sendCmd("010C", "\r");
+      if (applyPidToState("010C", probe.text, probe.bytes)) {
+        obdTranslatorMode = /7E[0-9A-F]|18DA/i.test(probe.text) ? "CAN_HEADER" : "ELM_ASCII";
+        updateTelemetry(obdState);
+      } else {
+        // Fallback: try CRLF & standard headers-off mode
+        await sendCmd("ATH0", "\r\n");
+        obdTranslatorMode = passiveHits > 0 ? "PASSIVE_STREAM" : "ELM_ASCII";
+      }
+      log(`OBD Translator active (${obdTranslatorMode}) — read-only PID loop started`);
 
       const pids = ["010C", "010D", "0111", "0105", "010F", "0146", "015C", "ATRV"];
       let pIdx = 0;
+      let missStreak = 0;
       obdPollTimer = setInterval(async () => {
         if (obdBusy || demoOn) return;
         obdBusy = true;
         try {
           const cmd = pids[pIdx % pids.length];
           pIdx++;
-          const resp = await sendCmd(cmd);
-          if (cmd === "ATRV") {
-            const m = resp.match(/(\d+(?:\.\d+)?)\s*V?/i);
-            if (m) obdState.volts = parseFloat(m[1]);
-          } else if (cmd === "010C") {
-            const b = parseElmResponse(resp, "0C");
-            if (b && b.length >= 2) obdState.rpm = ((b[0] * 256) + b[1]) / 4;
-          } else if (cmd === "010D") {
-            const b = parseElmResponse(resp, "0D");
-            if (b && b.length >= 1) obdState.mph = b[0] * 0.621371;
-          } else if (cmd === "0111") {
-            const b = parseElmResponse(resp, "11");
-            if (b && b.length >= 1) obdState.tps = (b[0] * 100) / 255;
-          } else if (cmd === "0105") {
-            const b = parseElmResponse(resp, "05");
-            if (b && b.length >= 1) obdState.coolantF = ((b[0] - 40) * 9) / 5 + 32;
-          } else if (cmd === "010F") {
-            const b = parseElmResponse(resp, "0F");
-            if (b && b.length >= 1) obdState.iatF = ((b[0] - 40) * 9) / 5 + 32;
-          } else if (cmd === "0146") {
-            const b = parseElmResponse(resp, "46");
-            if (b && b.length >= 1) obdState.ambientF = ((b[0] - 40) * 9) / 5 + 32;
-          } else if (cmd === "015C") {
-            const b = parseElmResponse(resp, "5C");
-            if (b && b.length >= 1) obdState.oilF = ((b[0] - 40) * 9) / 5 + 32;
+          const term = missStreak >= 6 ? "\r\n" : "\r";
+          const resp = await sendCmd(cmd, term);
+          const ok = applyPidToState(cmd, resp.text, resp.bytes);
+          if (ok) {
+            missStreak = 0;
+            updateTelemetry(obdState);
+          } else {
+            missStreak++;
           }
-          updateTelemetry(obdState);
         } finally {
           obdBusy = false;
         }
-      }, 160);
+      }, 170);
     }
 
     function stopObdPolling() {
@@ -1521,9 +1691,18 @@
         }
         log(demoOn ? "Demo 0-60 pull started" : "Demo stopped");
       });
-      bind("btn-nav", () => openSheet(true));
-      bind("btn-search", () => openSheet(true));
+      bind("btn-nav", () => {
+        if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open");
+        else openSheet(true);
+      });
+      bind("btn-search", () => {
+        if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open");
+        else openSheet(true);
+      });
       bind("aa-close", () => $("aa-sheet")?.classList.remove("open"));
+      window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") $("aa-sheet")?.classList.remove("open");
+      });
       bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
       bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
       bind("btn-center", () => {
@@ -1567,8 +1746,10 @@
             optionalServices: [
               "0000fff0-0000-1000-8000-00805f9b34fb",
               "0000ffe0-0000-1000-8000-00805f9b34fb",
+              "000018f0-0000-1000-8000-00805f9b34fb",
               "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
-              "000018f0-0000-1000-8000-00805f9b34fb"
+              "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+              "49535343-fe7d-4ae5-8fa9-9fafd205e455"
             ]
           });
           window.__obdDevice = dev;
