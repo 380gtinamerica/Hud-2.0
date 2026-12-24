@@ -508,7 +508,7 @@
       applyOilWarmup(oilF, gear);
     }
 
-    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 174, oilF: 162, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
+    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
 
     // Demo 1st-4th gear pull
     let demoOn = false;
@@ -1010,7 +1010,7 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js", { scope: "./" })
-          .then(() => log("Service Worker active (bk2-hud-v22)"))
+          .then(() => log("Service Worker active (bk2-hud-v23)"))
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1108,6 +1108,7 @@
         }
       });
     })();
+
   </script>
 </body>
 </html>
