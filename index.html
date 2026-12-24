@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=50" />
+  <link rel="manifest" href="./manifest.json?v=51" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -376,7 +376,7 @@
           </div>
           <div id="speed-limit" class="speed-limit">65</div>
         </div>
-        <div id="gesture-readout" class="gesture-readout">AXIS: IDLE · ROT 0° · PITCH 34°</div>
+        <div id="gesture-readout" class="gesture-readout">AXIS: IDLE · ROT 0° · FLAT</div>
       </section>
 
       <section class="col-right">
@@ -664,12 +664,12 @@
     ];
 
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
-    let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewPitchDeg = 34, viewYawDeg = 0, showBuildings3D = true;
+    let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0, showBuildings3D = true;
     let gestureMode = "NONE", lockedAxis = null;
     const AXIS_LOCK_PX = 10;
     let activePointers = new Map(), pinchStartDist = 0, pinchStartZoom = 1.72;
     let lastTapTs = 0, lastTapX = 0, lastTapY = 0, isDraggingMap = false;
-    let dragStart = { x: 0, y: 0 }, dragBase = { pitch: 34, yaw: 0, px: 0, py: 0 };
+    let dragStart = { x: 0, y: 0 }, dragBase = { yaw: 0, px: 0, py: 0 };
     let showPoi = false, activeRoute = null, routeSimActive = false;
     let routeDistanceM = 0, routeTotalLenM = 0, routeCumDistM = [], routeHeadingDeg = 0;
     let poiMarkers = [], lastRerouteTs = 0;
@@ -687,8 +687,8 @@
     function updateGestureReadout() {
       const el = $("gesture-readout");
       if (!el) return;
-      const modeText = gestureMode === "AXIS_LOCK_X" ? "ROT-ONLY (X)" : (gestureMode === "AXIS_LOCK_Y" ? "PITCH-ONLY (Y)" : gestureMode);
-      el.textContent = `AXIS: ${modeText} · ROT ${Math.round(viewYawDeg)}° · PITCH ${Math.round(viewPitchDeg)}°`;
+      const modeText = gestureMode === "AXIS_LOCK_X" ? "ROT-ONLY (X)" : gestureMode;
+      el.textContent = `AXIS: ${modeText} · ROT ${Math.round(viewYawDeg)}° · FLAT`;
     }
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
@@ -770,7 +770,7 @@
       }
       if (reason !== "boot" && performance.now() - hudMountState.lastHealTs > 6000) {
         hudMountState.lastHealTs = performance.now();
-        log(`Map self-heal (${reason}): canvas=${canvas.width}x${canvas.height}, zoom=${zoomLevel.toFixed(2)}, pitch=${viewPitchDeg}°`);
+        log(`Map self-heal (${reason}): canvas=${canvas.width}x${canvas.height}, zoom=${zoomLevel.toFixed(2)}`);
       }
     }
 
@@ -1009,7 +1009,7 @@
       } else { lastTapTs = now; lastTapX = e.clientX; lastTapY = e.clientY; }
       lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
       dragStart = { x: e.clientX, y: e.clientY };
-      dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
+      dragBase = { yaw: viewYawDeg, px: 0, py: 0 };
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!activePointers.has(e.pointerId)) return;
@@ -1024,18 +1024,14 @@
       const totalDx = e.clientX - dragStart.x, totalDy = e.clientY - dragStart.y;
       if (!lockedAxis) {
         if (Math.hypot(totalDx, totalDy) < AXIS_LOCK_PX) return;
-        lockedAxis = Math.abs(totalDx) >= Math.abs(totalDy) ? "x" : "y";
-        gestureMode = lockedAxis === "x" ? "AXIS_LOCK_X" : "AXIS_LOCK_Y";
+        lockedAxis = "x";
+        gestureMode = "AXIS_LOCK_X";
         dragStart = { x: e.clientX, y: e.clientY };
-        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
+        dragBase = { yaw: viewYawDeg, px: 0, py: 0 };
         panOffsetPx = { x: 0, y: 0 };
         $("btn-center")?.classList.remove("active");
       }
-      if (lockedAxis === "x") viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
-      else {
-        viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - (e.clientY - dragStart.y) * 0.28).toFixed(1)));
-        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
-      }
+      viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
       updateGestureReadout();
     });
     const endDrag = (e) => {
@@ -1047,7 +1043,7 @@
       } else if (activePointers.size === 1) {
         const rem = Array.from(activePointers.values())[0];
         lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
-        dragStart = { x: rem.x, y: rem.y }; dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
+        dragStart = { x: rem.x, y: rem.y }; dragBase = { yaw: viewYawDeg, px: 0, py: 0 };
       } else { isDraggingMap = false; lockedAxis = null; gestureMode = "NONE"; }
       updateGestureReadout();
     };
@@ -1055,21 +1051,18 @@
     canvas.addEventListener("pointercancel", endDrag);
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault(); panOffsetPx = { x: 0, y: 0 };
-      if (e.ctrlKey || e.metaKey) zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
-      else if (e.shiftKey) viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
-      else viewPitchDeg = Math.max(0, Math.min(62, +(viewPitchDeg + (e.deltaY < 0 ? 5 : -5)).toFixed(1)));
+      if (e.shiftKey) viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
+      else zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
       $("btn-center")?.classList.remove("active"); updateGestureReadout();
     }, { passive: false });
 
-    function drawCoupe(cx, cy, _headingDeg, now = 0, pitchDeg = 0) {
+    function drawCoupe(cx, cy, _headingDeg, now = 0) {
       const pulse = 0.82 + 0.18 * Math.sin(now * 0.006);
       const bob = routeSimActive || demoOn ? Math.sin(now * 0.024) * 0.7 : 0;
-      const pitchFactor = Math.max(0.58, Math.cos((pitchDeg * Math.PI) / 180));
-      const lift3d = (pitchDeg / 62) * 7;
       ctx.save();
       ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
       ctx.translate(cx, cy + bob);
-      ctx.scale(0.72, 0.72 * pitchFactor);
+      ctx.scale(0.72, 0.72);
 
       const beamGrad = ctx.createLinearGradient(0, -34, 0, -125);
       beamGrad.addColorStop(0, `rgba(147, 197, 253, ${0.34 * pulse})`);
@@ -1087,33 +1080,6 @@
 
       ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.roundRect(-11, -21, 22, 13, 4); ctx.fill();
       ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.roundRect(-11, -7, 22, 26, 6); ctx.fill();
-      if (pitchDeg > 4) {
-        ctx.fillStyle = "rgba(147, 197, 253, 0.24)";
-        ctx.beginPath(); ctx.roundRect(-9, -11 - lift3d * 0.4, 18, 22, 5); ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // v50: Solve 2D affine matrix mapping triangle (s0,s1,s2) -> (d0,d1,d2)
-    function drawTexturedTri(ctx, img, s0, s1, s2, d0, d1, d2) {
-      const denom = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y);
-      if (Math.abs(denom) < 1e-4) return;
-      const m11 = (d0.x * (s1.y - s2.y) + d1.x * (s2.y - s0.y) + d2.x * (s0.y - s1.y)) / denom;
-      const m12 = (d0.y * (s1.y - s2.y) + d1.y * (s2.y - s0.y) + d2.y * (s0.y - s1.y)) / denom;
-      const m21 = (d0.x * (s2.x - s1.x) + d1.x * (s0.x - s2.x) + d2.x * (s1.x - s0.x)) / denom;
-      const m22 = (d0.y * (s2.x - s1.x) + d1.y * (s0.x - s2.x) + d2.y * (s1.x - s0.x)) / denom;
-      const dx = d0.x - m11 * s0.x - m21 * s0.y;
-      const dy = d0.y - m12 * s0.x - m22 * s0.y;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(d0.x, d0.y);
-      ctx.lineTo(d1.x, d1.y);
-      ctx.lineTo(d2.x, d2.y);
-      ctx.closePath();
-      ctx.clip();
-      ctx.transform(m11, m12, m21, m22, dx, dy);
-      ctx.drawImage(img, 0, 0);
       ctx.restore();
     }
 
@@ -1134,9 +1100,7 @@
       ctx.fillStyle = "#142238";
       ctx.fillRect(0, 0, r.width, r.height);
 
-      const cx = r.width / 2, cy = r.height * 0.67;
-      const pitchRad = (viewPitchDeg * Math.PI) / 180;
-      const pivotY = cy - (viewPitchDeg / 62) * (r.height * 0.04);
+      const cx = r.width / 2, cy = r.height * 0.62;
 
       let centerLon = liveGps.lon, centerLat = liveGps.lat, carHeading = liveGps.heading, coords = null;
       if (activeRoute && activeRoute.coords.length > 1) {
@@ -1171,10 +1135,9 @@
       const tileScale = Math.pow(2, zFloat - z);
       const centerWorld = lonLatToWorldPx(centerLon, centerLat, z);
 
-      // v50: Larger ground buffer so far-field tiles stay populated past the edges
       const groundCanvas = frame._groundCanvas || (frame._groundCanvas = document.createElement("canvas"));
       const diag = Math.ceil(Math.hypot(r.width, r.height));
-      const groundSize = Math.min(2400, Math.ceil(diag * 3.2) + 640);
+      const groundSize = Math.min(2400, Math.ceil(diag * 2.4) + 320);
       if (groundCanvas.width !== groundSize || groundCanvas.height !== groundSize) {
         groundCanvas.width = groundSize; groundCanvas.height = groundSize;
       }
@@ -1260,72 +1223,15 @@
       }
       gctx.restore();
 
-      // v50: Shared perspective ground-plane projection + subdivided mesh (no curtain tearing)
-      const pitchT = Math.max(0, Math.min(1, viewPitchDeg / 62));
-      const cosP = Math.cos(pitchRad), sinP = Math.sin(pitchRad);
-      const focal = r.height * 1.15;
-      const camDist = focal * (0.68 + (1 - pitchT) * 1.15);
+      // v51: Flat ground projection (no tilt)
+      ctx.drawImage(groundCanvas, gMid - cx, gMid - cy, r.width, r.height, 0, 0, r.width, r.height);
 
       function projectGroundPoint(wx, wy) {
         const dx = (wx - centerWorld.x) * tileScale, dy = (wy - centerWorld.y) * tileScale;
-        const rx = dx * cosYaw - dy * sinYaw;
-        const ry = dx * sinYaw + dy * cosYaw;
-        if (pitchT < 0.02) return { x: cx + rx, y: pivotY + ry };
-        const zCam = Math.max(0.38, (camDist + ry * sinP) / camDist);
-        return { x: cx + rx / zCam, y: pivotY + (ry * cosP) / zCam };
+        return { x: cx + dx * cosYaw - dy * sinYaw, y: cy + dx * sinYaw + dy * cosYaw };
       }
 
-      if (pitchT < 0.02) {
-        ctx.drawImage(groundCanvas, gMid - cx, gMid - pivotY, r.width, r.height, 0, 0, r.width, r.height);
-      } else {
-        const rows = 18;
-        const cols = 10;
-        const halfSpan = Math.min(gMid * 0.96, Math.max(r.width, r.height) * (1.25 + pitchT * 0.85));
-        const frontReach = Math.min(gMid * 0.92, r.height * 0.62);
-        const backReach = -Math.min(gMid * 0.96, r.height * (1.35 + pitchT * 1.15));
-
-        // Build ground-space grid (u in [-1,1], v in [0,1] from far to near)
-        const srcGrid = [];
-        const dstGrid = [];
-        for (let ir = 0; ir <= rows; ir++) {
-          const t = ir / rows;
-          // Non-linear depth spacing so far-field tiles have crisp resolution
-          const depthT = Math.pow(t, 1.35);
-          const gy = backReach + (frontReach - backReach) * depthT;
-          const zCam = Math.max(0.38, (camDist + gy * sinP) / camDist);
-          const sy = pivotY + (gy * cosP) / zCam;
-
-          const sRow = [];
-          const dRow = [];
-          for (let ic = 0; ic <= cols; ic++) {
-            const u = (ic / cols) * 2 - 1;
-            const gx = u * halfSpan;
-            const sx = cx + gx / zCam;
-            sRow.push({ x: gMid + gx, y: gMid + gy });
-            dRow.push({ x: sx, y: sy });
-          }
-          srcGrid.push(sRow);
-          dstGrid.push(dRow);
-        }
-
-        for (let ir = 0; ir < rows; ir++) {
-          for (let ic = 0; ic < cols; ic++) {
-            const s00 = srcGrid[ir][ic], s10 = srcGrid[ir][ic + 1], s01 = srcGrid[ir + 1][ic], s11 = srcGrid[ir + 1][ic + 1];
-            const d00 = dstGrid[ir][ic], d10 = dstGrid[ir][ic + 1], d01 = dstGrid[ir + 1][ic], d11 = dstGrid[ir + 1][ic + 1];
-            drawTexturedTri(ctx, groundCanvas, s00, s10, s11, d00, d10, d11);
-            drawTexturedTri(ctx, groundCanvas, s00, s11, s01, d00, d11, d01);
-          }
-        }
-
-        const fog = ctx.createLinearGradient(0, 0, 0, r.height * 0.16);
-        fog.addColorStop(0, "rgba(6, 11, 20, 0.72)");
-        fog.addColorStop(1, "rgba(6, 11, 20, 0)");
-        ctx.fillStyle = fog;
-        ctx.fillRect(0, 0, r.width, r.height * 0.16);
-      }
-
-      if (showBuildings3D && viewPitchDeg > 8 && zoomLevel >= 1.35) {
-        const pitchRatio = Math.min(1, (viewPitchDeg - 8) / 52);
+      if (showBuildings3D && zoomLevel >= 1.35) {
         const block = TILE_SIZE * 0.5;
         const bx0 = Math.floor((centerWorld.x - 900) / block) * block, by0 = Math.floor((centerWorld.y - 900) / block) * block;
         ctx.save();
@@ -1336,11 +1242,10 @@
             const pad = block * 0.28;
             const p0 = projectGroundPoint(gx + pad, gy + pad), p1 = projectGroundPoint(gx + block - pad, gy + pad);
             const p2 = projectGroundPoint(gx + block - pad, gy + block - pad), p3 = projectGroundPoint(gx + pad, gy + block - pad);
-            const h = (6 + hash * 16) * pitchRatio;
-            ctx.fillStyle = "rgba(30, 58, 110, 0.24)";
-            ctx.beginPath(); ctx.moveTo(p0.x, p0.y - h); ctx.lineTo(p1.x, p1.y - h); ctx.lineTo(p2.x, p2.y - h); ctx.lineTo(p3.x, p3.y - h);
+            ctx.fillStyle = "rgba(30, 58, 110, 0.22)";
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
             ctx.closePath(); ctx.fill();
-            ctx.strokeStyle = "rgba(147, 197, 253, 0.24)"; ctx.lineWidth = 1; ctx.stroke();
+            ctx.strokeStyle = "rgba(147, 197, 253, 0.22)"; ctx.lineWidth = 1; ctx.stroke();
           }
         }
         ctx.restore();
@@ -1382,7 +1287,7 @@
         });
       }
 
-      drawCoupe(cx, pivotY, 0, now, viewPitchDeg);
+      drawCoupe(cx, cy, 0, now);
 
       if (demoOn) {
         const elapsed = ((now - demoStart) / 1000) % 9.8;
@@ -1400,8 +1305,8 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=50", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v50)"); })
+        navigator.serviceWorker.register("./sw.js?v=51", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v51)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1521,17 +1426,15 @@
       bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); });
       bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); });
       bind("btn-center", () => {
-        zoomLevel = 1.72; panOffsetPx = { x: 0, y: 0 }; viewPitchDeg = 34; viewYawDeg = 0; routeSimActive = false;
+        zoomLevel = 1.72; panOffsetPx = { x: 0, y: 0 }; viewYawDeg = 0; routeSimActive = false;
         $("aa-sim-route").textContent = "Sim Drive"; $("btn-center")?.classList.add("active");
-        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1); updateGestureReadout();
+        $("btn-3d")?.classList.toggle("active", showBuildings3D); updateGestureReadout();
       });
       bind("btn-3d", () => {
         showBuildings3D = !showBuildings3D;
-        if (showBuildings3D && viewPitchDeg <= 1) viewPitchDeg = 46;
-        if (!showBuildings3D) viewPitchDeg = 0;
-        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1); updateGestureReadout();
+        $("btn-3d")?.classList.toggle("active", showBuildings3D); updateGestureReadout();
       });
-      if ($("btn-3d")) $("btn-3d").classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
+      if ($("btn-3d")) $("btn-3d").classList.toggle("active", showBuildings3D);
       bind("btn-poi", async () => {
         showPoi = !showPoi; $("btn-poi")?.classList.toggle("active", showPoi);
         if (showPoi && poiMarkers.length === 0) await runSearch("fuel or coffee", true);
@@ -1557,9 +1460,9 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v50",
+      version: "v51",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
-      camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
+      camera: { zoomLevel, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
       routeActive: Boolean(activeRoute),
       watchdogTicks: hudMountState.watchdogTicks
