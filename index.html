@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=47" />
+  <link rel="manifest" href="./manifest.json?v=48" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -55,7 +55,6 @@
     }
     .btn.active { border-color: var(--cobalt); box-shadow: 0 0 10px rgba(59,130,246,0.45); color: var(--ice); }
 
-    /* Locked 3-column landscape geometry */
     .grid-3 {
       display: grid;
       grid-template-columns: 25% 1fr 24%;
@@ -86,7 +85,6 @@
     .bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-top: 5px; }
     .bar > i { display: block; height: 100%; width: 0%; background: var(--cobalt); transition: width 120ms linear, background 150ms ease; }
 
-    /* Dynamic RPM & TPS states */
     .state-eco { border-color: rgba(34,197,94,0.78); box-shadow: inset 0 0 14px rgba(34,197,94,0.16); }
     .state-eco .val { color: var(--eco); }
     .state-eco .bar > i { background: var(--eco); }
@@ -99,7 +97,6 @@
     .state-danger .val { color: var(--danger); }
     .state-danger .bar > i { background: var(--danger); }
 
-    /* Left Column: Expanded Media Card with clipped album-art backdrop + live bridge */
     .media-card { padding: 0; }
     .media-art-bg {
       position: absolute; inset: 0; z-index: 0;
@@ -148,7 +145,6 @@
       color: var(--text); font-size: 0.68rem; user-select: text;
     }
 
-    /* Compact Coolant/Oil Temp Card */
     .temp-card { padding: 7px 9px; gap: 4px; }
     .temp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .temp-box { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 4px 7px; }
@@ -168,7 +164,6 @@
     .batt-card.batt-fault { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 16px rgba(239,68,68,0.24); }
     .batt-card .val.batt-ok { color: var(--eco); }
 
-    /* Center Map (Android Auto style) */
     canvas#hud-canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
     .aa-top-banner {
       position: absolute; left: 10px; top: 10px; max-width: calc(100% - 76px);
@@ -211,7 +206,6 @@
       pointer-events: none; font-variant-numeric: tabular-nums;
     }
 
-    /* Android Auto Search & Route Sheet */
     .aa-search-sheet {
       position: absolute; left: 10px; right: 64px; bottom: 10px; z-index: 12;
       background: rgba(12, 21, 38, 0.97); border: 1px solid rgba(59,130,246,0.5);
@@ -245,7 +239,6 @@
     }
     .aa-route-bar.active { display: flex; }
 
-    /* Drawer */
     .drawer {
       position: fixed; top: 56px; right: 12px; width: 320px; max-height: calc(100dvh - 68px);
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
@@ -276,7 +269,6 @@
     </header>
 
     <main class="grid-3">
-      <!-- LEFT COLUMN -->
       <section class="col-left">
         <div class="card media-card">
           <div id="media-art-bg" class="media-art-bg"></div>
@@ -335,7 +327,6 @@
         </div>
       </section>
 
-      <!-- CENTER MAP -->
       <section class="map-wrap">
         <canvas id="hud-canvas"></canvas>
 
@@ -388,7 +379,6 @@
         <div id="gesture-readout" class="gesture-readout">AXIS: IDLE · ROT 0° · PITCH 34°</div>
       </section>
 
-      <!-- RIGHT COLUMN -->
       <section class="col-right">
         <div id="rpm-card" class="card" style="flex:1">
           <div class="label">Engine RPM</div>
@@ -440,17 +430,12 @@
       const line = document.createElement("div");
       line.textContent = `[${ts}] ${msg}`;
       logBox.appendChild(line);
-      while (logBox.childNodes.length > MAX_LOG_LINES) {
-        logBox.removeChild(logBox.firstChild);
-      }
+      while (logBox.childNodes.length > MAX_LOG_LINES) logBox.removeChild(logBox.firstChild);
       logBox.scrollTop = logBox.scrollHeight;
     }
 
     window.addEventListener("error", (ev) => log(`ERR: ${ev.message || "runtime error"}`));
-    window.addEventListener("unhandledrejection", (ev) => {
-      const reason = ev.reason?.message || String(ev.reason || "promise rejection");
-      log(`ASYNC ERR: ${reason}`);
-    });
+    window.addEventListener("unhandledrejection", (ev) => log(`ASYNC ERR: ${ev.reason?.message || String(ev.reason || "promise rejection")}`));
 
     function tickClock() {
       const el = $("live-clock");
@@ -472,7 +457,6 @@
     window.addEventListener("online", () => { updateNetBadge(); log("Network restored — syncing tiles"); });
     window.addEventListener("offline", () => { updateNetBadge(); log("Offline mode active — using cached & vector road engine"); });
 
-    // IndexedDB persistent store
     const IDB_NAME = "bk2_hud_offline_db_v2";
     try { if ("indexedDB" in window) indexedDB.deleteDatabase("bk2_hud_offline_db"); } catch {}
     const IDB_VER = 1;
@@ -494,7 +478,6 @@
       });
       return idbPromise;
     }
-
     async function idbGetTileBlob(key) {
       const db = await openOfflineDB();
       if (!db) return null;
@@ -507,25 +490,16 @@
         } catch { resolve(null); }
       });
     }
-
     async function idbPutTileBlob(key, blob) {
       const db = await openOfflineDB();
       if (!db || !blob) return;
-      try {
-        const tx = db.transaction("tiles", "readwrite");
-        tx.objectStore("tiles").put(blob, key);
-      } catch {}
+      try { db.transaction("tiles", "readwrite").objectStore("tiles").put(blob, key); } catch {}
     }
-
     async function idbSaveRoute(routeObj) {
       const db = await openOfflineDB();
       if (!db || !routeObj) return;
-      try {
-        const tx = db.transaction("routes", "readwrite");
-        tx.objectStore("routes").put({ ...routeObj, savedAt: Date.now() }, "last_route");
-      } catch {}
+      try { db.transaction("routes", "readwrite").objectStore("routes").put({ ...routeObj, savedAt: Date.now() }, "last_route"); } catch {}
     }
-
     async function idbLoadLastRoute() {
       const db = await openOfflineDB();
       if (!db) return null;
@@ -541,166 +515,100 @@
 
     $("btn-log").onclick = () => $("drawer").classList.toggle("open");
 
-    // Media bridge
     const mediaState = {
-      title: "No YTM Track",
-      artist: "Bridge / Session Idle",
-      album: "",
-      packageName: "",
-      source: "IDLE",
-      playing: false,
-      positionMs: 0,
-      durationMs: 0,
-      artworkUrl: "",
-      updatedAt: 0
+      title: "No YTM Track", artist: "Bridge / Session Idle", album: "", packageName: "",
+      source: "IDLE", playing: false, positionMs: 0, durationMs: 0, artworkUrl: "", updatedAt: 0
     };
-
     function sanitizeArtworkUrl(url) {
       if (!url || typeof url !== "string") return "";
-      const trimmed = url.trim();
-      if (/^(https?:\/\/|data:image\/(png|jpeg|jpg|webp);base64,)/i.test(trimmed)) return trimmed;
-      return "";
+      const t = url.trim();
+      return /^(https?:\/\/|data:image\/(png|jpeg|jpg|webp);base64,)/i.test(t) ? t : "";
     }
-
     function renderMediaCard() {
-      const titleEl = $("media-title");
-      const artistEl = $("media-artist");
+      $("media-title").textContent = mediaState.title || "No YTM Track";
+      const sub = mediaState.artist || "Bridge / Session Idle";
+      $("media-artist").textContent = mediaState.album ? `${sub} · ${mediaState.album}` : sub;
       const tagEl = $("media-src-tag");
-      const thumbEl = $("media-thumb");
-      const bgEl = $("media-art-bg");
-      const seekEl = $("media-seek-fill");
-      const ytBtn = $("btn-yt");
-      const spBtn = $("btn-sp");
-      const playBtn = $("btn-media-play");
-
-      if (titleEl) titleEl.textContent = mediaState.title || "No YTM Track";
-      if (artistEl) {
-        const sub = mediaState.artist || "Bridge / Session Idle";
-        artistEl.textContent = mediaState.album ? `${sub} · ${mediaState.album}` : sub;
-      }
-      if (tagEl) {
-        tagEl.textContent = mediaState.playing ? (mediaState.source || "LIVE") : (mediaState.source === "IDLE" ? "IDLE" : "PAUSED");
-        tagEl.style.color = mediaState.playing ? "#4ade80" : "var(--muted)";
-      }
-      if (playBtn) playBtn.textContent = mediaState.playing ? "⏸" : "▶";
-
+      tagEl.textContent = mediaState.playing ? (mediaState.source || "LIVE") : (mediaState.source === "IDLE" ? "IDLE" : "PAUSED");
+      tagEl.style.color = mediaState.playing ? "#4ade80" : "var(--muted)";
+      $("btn-media-play").textContent = mediaState.playing ? "⏸" : "▶";
       const art = sanitizeArtworkUrl(mediaState.artworkUrl);
-      if (thumbEl) thumbEl.style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : `url("./icon-192.png")`;
-      if (bgEl) {
-        bgEl.style.backgroundImage = art
-          ? `url("${art.replace(/"/g, "")}")`
-          : `radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%)`;
-      }
-      if (seekEl) {
-        const pct = mediaState.durationMs > 0
-          ? Math.max(0, Math.min(100, (mediaState.positionMs / mediaState.durationMs) * 100))
-          : (mediaState.playing ? 32 : 0);
-        seekEl.style.width = `${pct.toFixed(1)}%`;
-      }
-
+      $("media-thumb").style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : `url("./icon-192.png")`;
+      $("media-art-bg").style.backgroundImage = art
+        ? `url("${art.replace(/"/g, "")}")`
+        : `radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%)`;
+      const pct = mediaState.durationMs > 0 ? Math.max(0, Math.min(100, (mediaState.positionMs / mediaState.durationMs) * 100)) : (mediaState.playing ? 32 : 0);
+      $("media-seek-fill").style.width = `${pct.toFixed(1)}%`;
       const isYtm = /youtube\.music|ytm/i.test(mediaState.source + " " + mediaState.packageName);
       const isSp = /spotify/i.test(mediaState.source + " " + mediaState.packageName);
-      ytBtn?.classList.toggle("on", isYtm && mediaState.playing);
-      spBtn?.classList.toggle("on", isSp && mediaState.playing);
+      $("btn-yt")?.classList.toggle("on", isYtm && mediaState.playing);
+      $("btn-sp")?.classList.toggle("on", isSp && mediaState.playing);
     }
-
     function applyExternalMediaPayload(raw) {
       if (!raw || typeof raw !== "object") return;
-      const payload = raw.type === "BK2_MEDIA_STATE" && raw.payload ? raw.payload : raw;
-      const pkg = String(payload.packageName || payload.package || "");
-      const title = String(payload.title || payload.track || "").trim();
-      const artist = String(payload.artist || "").trim();
+      const p = raw.type === "BK2_MEDIA_STATE" && raw.payload ? raw.payload : raw;
+      const pkg = String(p.packageName || p.package || "");
+      const title = String(p.title || p.track || "").trim();
+      const artist = String(p.artist || "").trim();
       if (title) mediaState.title = title;
       if (artist) mediaState.artist = artist;
-      if (payload.album !== undefined) mediaState.album = String(payload.album || "");
+      if (p.album !== undefined) mediaState.album = String(p.album || "");
       if (pkg) mediaState.packageName = pkg;
-      mediaState.playing = Boolean(payload.playing ?? payload.isPlaying ?? false);
-      mediaState.positionMs = Number(payload.positionMs ?? payload.position ?? 0) || 0;
-      mediaState.durationMs = Number(payload.durationMs ?? payload.duration ?? 0) || 0;
-      if (payload.artworkUrl || payload.artwork) {
-        mediaState.artworkUrl = sanitizeArtworkUrl(payload.artworkUrl || payload.artwork);
-      }
-      mediaState.source = /youtube\.music/i.test(pkg)
-        ? "YTM"
-        : (/spotify/i.test(pkg) ? "SPOTIFY" : String(payload.source || "BRIDGE").toUpperCase());
+      mediaState.playing = Boolean(p.playing ?? p.isPlaying ?? false);
+      mediaState.positionMs = Number(p.positionMs ?? p.position ?? 0) || 0;
+      mediaState.durationMs = Number(p.durationMs ?? p.duration ?? 0) || 0;
+      if (p.artworkUrl || p.artwork) mediaState.artworkUrl = sanitizeArtworkUrl(p.artworkUrl || p.artwork);
+      mediaState.source = /youtube\.music/i.test(pkg) ? "YTM" : (/spotify/i.test(pkg) ? "SPOTIFY" : String(p.source || "BRIDGE").toUpperCase());
       mediaState.updatedAt = Date.now();
       renderMediaCard();
     }
-
     window.bk2UpdateMedia = applyExternalMediaPayload;
 
     let mediaBridgeUrl = localStorage.getItem("bk2_media_bridge_url") || "http://127.0.0.1:8765/media";
     if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl;
-
     async function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      try {
-        return await fetch(url, { ...opts, signal: ctrl.signal });
-      } finally {
-        clearTimeout(timer);
-      }
+      try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(timer); }
     }
-
     async function pollMediaBridge(manual = false) {
       if (!mediaBridgeUrl) return;
       try {
         const res = await fetchWithTimeout(mediaBridgeUrl, { cache: "no-store" }, 1800);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        applyExternalMediaPayload(data);
+        applyExternalMediaPayload(await res.json());
         if (manual) log(`Media bridge synced: ${mediaState.title}`);
-      } catch (e) {
-        if (manual) log(`Media bridge offline (${e.message})`);
-      }
+      } catch (e) { if (manual) log(`Media bridge offline (${e.message})`); }
     }
-
     let mediaChannel = null;
     if ("BroadcastChannel" in window) {
-      try {
-        mediaChannel = new BroadcastChannel("bk2_ytm_bridge");
-        mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data);
-      } catch {}
+      try { mediaChannel = new BroadcastChannel("bk2_ytm_bridge"); mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data); } catch {}
     }
-
     function sendMediaCommand(action) {
       const msg = { type: "BK2_MEDIA_CMD", action, ts: Date.now() };
       try { mediaChannel?.postMessage(msg); } catch {}
       try { window.AndroidMediaBridge?.onMediaCommand?.(action); } catch {}
       if (mediaBridgeUrl) {
-        const cmdUrl = mediaBridgeUrl.replace(/\/media\/?$/, "/command");
-        fetchWithTimeout(cmdUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action })
+        fetchWithTimeout(mediaBridgeUrl.replace(/\/media\/?$/, "/command"), {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action })
         }, 1500).catch(() => {});
       }
       log(`Media cmd: ${action}`);
     }
-
-    window.addEventListener("message", (ev) => {
-      if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data);
-    });
-
+    window.addEventListener("message", (ev) => { if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data); });
     $("btn-yt").onclick = () => { log("Media: Launching YouTube Music"); window.open("https://music.youtube.com", "_blank", "noopener"); };
     $("btn-sp").onclick = () => { log("Media: Launching Spotify"); window.open("https://open.spotify.com", "_blank", "noopener"); };
     $("btn-media-prev").onclick = () => sendMediaCommand("PREV");
-    $("btn-media-play").onclick = () => {
-      mediaState.playing = !mediaState.playing;
-      renderMediaCard();
-      sendMediaCommand(mediaState.playing ? "PLAY" : "PAUSE");
-    };
+    $("btn-media-play").onclick = () => { mediaState.playing = !mediaState.playing; renderMediaCard(); sendMediaCommand(mediaState.playing ? "PLAY" : "PAUSE"); };
     $("btn-media-next").onclick = () => sendMediaCommand("NEXT");
     $("btn-media-sync").onclick = () => {
       mediaBridgeUrl = ($("media-bridge-url")?.value || "").trim();
       localStorage.setItem("bk2_media_bridge_url", mediaBridgeUrl);
       pollMediaBridge(true);
     };
-
     renderMediaCard();
     setInterval(() => pollMediaBridge(false), 3000);
 
-    // Telemetry zones
     function applyZones(rpm, tps) {
       const rpmCard = $("rpm-card");
       rpmCard.classList.remove("state-eco", "state-warn", "state-danger");
@@ -714,32 +622,20 @@
       else if (tps >= 45) tpsCard.classList.add("state-warn");
       else if (tps > 0 && tps <= 22) tpsCard.classList.add("state-eco");
     }
-
     function applyBatteryState(volts) {
-      const card = $("batt-card");
-      const valEl = $("batt-val");
-      const statusEl = $("batt-status");
+      const card = $("batt-card"), valEl = $("batt-val"), statusEl = $("batt-status");
       const fault = volts < 13 || volts > 15;
       card.classList.toggle("batt-fault", fault);
       valEl.classList.toggle("batt-fault", fault);
       valEl.classList.toggle("batt-ok", !fault);
       statusEl.textContent = volts <= 0.1 ? "NO BUS" : (volts < 13 ? "LOW VOLT" : (volts > 15 ? "OVER VOLT" : "NORMAL"));
     }
-
     function applyOilWarmup(oilF, gear) {
       const banner = $("oil-warmup");
-      const textEl = $("oil-warmup-text");
-      const gearEl = $("oil-gear-tag");
-      gearEl.textContent = `GEAR ${gear || "--"}`;
-      if (typeof oilF === "number" && oilF < 180) {
-        banner.classList.remove("ready");
-        textEl.textContent = "OIL WARM-UP (<180°F)";
-      } else {
-        banner.classList.add("ready");
-        textEl.textContent = "OIL AT TEMP";
-      }
+      $("oil-gear-tag").textContent = `GEAR ${gear || "--"}`;
+      if (typeof oilF === "number" && oilF < 180) { banner.classList.remove("ready"); $("oil-warmup-text").textContent = "OIL WARM-UP (<180°F)"; }
+      else { banner.classList.add("ready"); $("oil-warmup-text").textContent = "OIL AT TEMP"; }
     }
-
     function updateTelemetry({ rpm, mph, tps, coolantF, oilF, iatF, ambientF, volts, gear }) {
       $("rpm-val").textContent = Math.round(rpm || 0);
       $("speed-val").textContent = Math.round(mph || 0);
@@ -756,12 +652,9 @@
       applyZones(rpm || 0, tps || 0);
       applyOilWarmup(oilF || 0, gear);
     }
-
     updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
 
-    // Demo gear pull
-    let demoOn = false;
-    let demoStart = 0;
+    let demoOn = false, demoStart = 0;
     const gears = [
       { gear: "1", t0: 0.0, t1: 1.4, s0: 0,  s1: 26, r0: 1100, r1: 6800, tps: 92, volts: 14.0 },
       { gear: "2", t0: 1.4, t1: 3.1, s0: 26, s1: 44, r0: 4400, r1: 6800, tps: 96, volts: 13.8 },
@@ -770,43 +663,17 @@
       { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
     ];
 
-    // Navigation & Axis-Locked Camera State
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
-    let zoomLevel = 1.72;
-    let panOffsetPx = { x: 0, y: 0 };
-    let viewPitchDeg = 34;
-    let viewYawDeg = 0;
-    let showBuildings3D = true;
-    let gestureMode = "NONE";
-    let lockedAxis = null;
+    let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewPitchDeg = 34, viewYawDeg = 0, showBuildings3D = true;
+    let gestureMode = "NONE", lockedAxis = null;
     const AXIS_LOCK_PX = 10;
-    let activePointers = new Map();
-    let pinchStartDist = 0;
-    let pinchStartZoom = 1.72;
-    let lastTapTs = 0;
-    let lastTapX = 0;
-    let lastTapY = 0;
-    let isDraggingMap = false;
-    let dragStart = { x: 0, y: 0 };
-    let dragBase = { pitch: 34, yaw: 0, px: 0, py: 0 };
-    let showPoi = false;
-    let activeRoute = null;
-    let routeSimActive = false;
-    let routeDistanceM = 0;
-    let routeTotalLenM = 0;
-    let routeCumDistM = [];
-    let routeHeadingDeg = 0;
-    let poiMarkers = [];
-    let lastRerouteTs = 0;
-
-    let liveGps = {
-      lat: origin.lat,
-      lon: origin.lon,
-      heading: 0,
-      speedMph: null,
-      active: false,
-      lastFixTs: 0
-    };
+    let activePointers = new Map(), pinchStartDist = 0, pinchStartZoom = 1.72;
+    let lastTapTs = 0, lastTapX = 0, lastTapY = 0, isDraggingMap = false;
+    let dragStart = { x: 0, y: 0 }, dragBase = { pitch: 34, yaw: 0, px: 0, py: 0 };
+    let showPoi = false, activeRoute = null, routeSimActive = false;
+    let routeDistanceM = 0, routeTotalLenM = 0, routeCumDistM = [], routeHeadingDeg = 0;
+    let poiMarkers = [], lastRerouteTs = 0;
+    let liveGps = { lat: origin.lat, lon: origin.lon, heading: 0, speedMph: null, active: false, lastFixTs: 0 };
 
     const OFFLINE_CORRIDORS = [
       { kind: "highway", name: "I-15", pts: [[41.45, -112.03], [41.27, -112.02], [41.18, -112.00], [41.07, -111.97], [40.76, -111.90]] },
@@ -825,25 +692,20 @@
     }
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
-      const R = 6371000;
-      const toRad = (d) => d * Math.PI / 180;
-      const dLat = toRad(lat2 - lat1);
-      const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      const R = 6371000, toRad = (d) => d * Math.PI / 180;
+      const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lon2 - lon1) / 2) ** 2;
       return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
     }
     function haversineMiles(lat1, lon1, lat2, lon2) { return haversineMeters(lat1, lon1, lat2, lon2) / 1609.344; }
     function bearingDeg(lat1, lon1, lat2, lon2) {
       const toRad = (d) => d * Math.PI / 180;
       const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
-      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
-                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
       return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
     }
     function shortestAngleDelta(fromDeg, toDeg) { return ((toDeg - fromDeg + 540) % 360) - 180; }
     function maneuverIcon(modifier, type) {
-      const m = String(modifier || "").toLowerCase();
-      const t = String(type || "").toLowerCase();
+      const m = String(modifier || "").toLowerCase(), t = String(type || "").toLowerCase();
       if (t.includes("arrive")) return "◉";
       if (m.includes("sharp left")) return "⬉";
       if (m.includes("sharp right")) return "⬈";
@@ -854,19 +716,15 @@
     }
 
     function prepareRouteArcLength(route) {
-      const coords = route?.coords || [];
-      const cum = [0];
+      const coords = route?.coords || [], cum = [0];
       let total = 0;
       for (let i = 1; i < coords.length; i++) {
         total += haversineMeters(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
         cum.push(total);
       }
-      routeCumDistM = cum;
-      routeTotalLenM = Math.max(1, total);
-      routeDistanceM = 0;
+      routeCumDistM = cum; routeTotalLenM = Math.max(1, total); routeDistanceM = 0;
       routeHeadingDeg = coords.length > 1 ? bearingDeg(coords[0][1], coords[0][0], coords[1][1], coords[1][0]) : liveGps.heading;
     }
-
     function sampleRouteAtDistance(distM) {
       const coords = activeRoute?.coords || [];
       if (coords.length === 0) return { lon: liveGps.lon, lat: liveGps.lat, heading: liveGps.heading, seg: 0 };
@@ -880,11 +738,7 @@
       return { lon: lon0 + (lon1 - lon0) * t, lat: lat0 + (lat1 - lat0) * t, heading: bearingDeg(lat0, lon0, lat1, lon1), seg };
     }
 
-    const hudMountState = {
-      domReady: false, canvasSized: false, dbReady: false, routeRestored: false,
-      controlsBound: false, loopRunning: false, lastFrameTs: 0, watchdogTicks: 0, lastHealTs: 0
-    };
-
+    const hudMountState = { domReady: false, canvasSized: false, dbReady: false, routeRestored: false, controlsBound: false, loopRunning: false, lastFrameTs: 0, watchdogTicks: 0, lastHealTs: 0 };
     const canvas = $("hud-canvas");
     const ctx = canvas.getContext("2d");
     let canvasDpr = 1;
@@ -903,27 +757,17 @@
       const wrap = document.querySelector(".map-wrap");
       if (wrap) {
         const wr = wrap.getBoundingClientRect();
-        if (wr.width < 10 || wr.height < 10) {
-          wrap.style.minHeight = "220px";
-          wrap.style.minWidth = "220px";
-        }
+        if (wr.width < 10 || wr.height < 10) { wrap.style.minHeight = "220px"; wrap.style.minWidth = "220px"; }
       }
       if (canvas) {
-        canvas.style.display = "block";
-        canvas.style.visibility = "visible";
-        canvas.style.opacity = "1";
-        canvas.style.touchAction = "none";
+        canvas.style.display = "block"; canvas.style.visibility = "visible"; canvas.style.opacity = "1"; canvas.style.touchAction = "none";
         const r = canvas.getBoundingClientRect();
         if (r.width >= 2 && r.height >= 2) {
           const dpr = Math.min(2, window.devicePixelRatio || 1);
-          const targetW = Math.round(r.width * dpr);
-          const targetH = Math.round(r.height * dpr);
-          if (canvas.width !== targetW || canvas.height !== targetH || canvasDpr !== dpr) resizeCanvas();
+          if (canvas.width !== Math.round(r.width * dpr) || canvas.height !== Math.round(r.height * dpr) || canvasDpr !== dpr) resizeCanvas();
           hudMountState.canvasSized = canvas.width >= 4 && canvas.height >= 4;
         }
       }
-      if ($("btn-search")) $("btn-search").style.zIndex = "7";
-      if ($("aa-sheet")) $("aa-sheet").style.zIndex = "12";
       if (reason !== "boot" && performance.now() - hudMountState.lastHealTs > 6000) {
         hudMountState.lastHealTs = performance.now();
         log(`Map self-heal (${reason}): canvas=${canvas.width}x${canvas.height}, zoom=${zoomLevel.toFixed(2)}, pitch=${viewPitchDeg}°`);
@@ -935,8 +779,7 @@
       hudMountState.dbReady = true;
       const saved = await idbLoadLastRoute();
       if (saved && Array.isArray(saved.coords) && saved.coords.length > 1) {
-        activeRoute = saved;
-        prepareRouteArcLength(activeRoute);
+        activeRoute = saved; prepareRouteArcLength(activeRoute);
         $("aa-route-bar").classList.add("active");
         $("aa-route-summary").textContent = `${saved.destName} · ${saved.distMiles} mi · ${saved.durationMin} min (cached)`;
         $("aa-banner").classList.add("active");
@@ -964,7 +807,6 @@
             const now = performance.now();
             if (minDistM > 180 && now - lastRerouteTs > 15000) {
               lastRerouteTs = now;
-              log(`Off-route (${Math.round(minDistM)}m) — recalculating`);
               buildRoute(activeRoute.destLat, activeRoute.destLon, activeRoute.destName, true);
             }
           }
@@ -975,10 +817,7 @@
     }
 
     const sheet = $("aa-sheet");
-    function openSheet(focusSearch = true) {
-      sheet.classList.add("open");
-      if (focusSearch) setTimeout(() => $("aa-input").focus(), 40);
-    }
+    function openSheet(focusSearch = true) { sheet.classList.add("open"); if (focusSearch) setTimeout(() => $("aa-input").focus(), 40); }
 
     async function runSearch(query, silentPoi = false) {
       const q = (query || "").trim();
@@ -986,8 +825,7 @@
       const resultsEl = $("aa-results");
       if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">Searching "${q}"...</div>`;
       try {
-        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`;
-        const res = await fetchWithTimeout(url, { headers: { "Accept": "application/json" } }, 6500);
+        const res = await fetchWithTimeout(`https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q)}`, { headers: { "Accept": "application/json" } }, 6500);
         const data = await res.json();
         if (!Array.isArray(data) || data.length === 0) {
           if (!silentPoi) resultsEl.innerHTML = `<div class="aa-result-sub">No places found for "${q}".</div>`;
@@ -1002,8 +840,7 @@
           const title = item.display_name.split(",")[0];
           const sub = item.display_name.split(",").slice(1, 3).join(",").trim();
           const row = document.createElement("button");
-          row.type = "button";
-          row.className = "aa-result";
+          row.type = "button"; row.className = "aa-result";
           row.innerHTML = `<div><div class="aa-result-title">${title}</div><div class="aa-result-sub">${sub || "Place"}</div></div><span class="btn active">Route</span>`;
           row.onclick = () => buildRoute(parseFloat(item.lat), parseFloat(item.lon), title);
           resultsEl.appendChild(row);
@@ -1014,9 +851,8 @@
     }
 
     async function buildRoute(destLat, destLon, destName, silent = false) {
-      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destLon},${destLat}?overview=full&geometries=geojson&steps=true`;
       try {
-        const res = await fetchWithTimeout(osrmUrl, {}, 7500);
+        const res = await fetchWithTimeout(`https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destLon},${destLat}?overview=full&geometries=geojson&steps=true`, {}, 7500);
         const json = await res.json();
         const route = json?.routes?.[0];
         if (!route) throw new Error("No route returned");
@@ -1028,18 +864,12 @@
         const distMiles = +(route.distance / 1609.344).toFixed(1);
         const durationMin = Math.max(1, Math.round(route.duration / 60));
         activeRoute = { coords, steps, distMiles, durationMin, destName, destLat, destLon };
-        prepareRouteArcLength(activeRoute);
-        idbSaveRoute(activeRoute);
-        routeSimActive = false;
-        $("aa-sim-route").textContent = "Sim Drive";
-        $("aa-route-bar").classList.add("active");
+        prepareRouteArcLength(activeRoute); idbSaveRoute(activeRoute); routeSimActive = false;
+        $("aa-sim-route").textContent = "Sim Drive"; $("aa-route-bar").classList.add("active");
         $("aa-route-summary").textContent = `${destName} · ${distMiles} mi · ${durationMin} min`;
         $("aa-banner").classList.add("active");
-        $("aa-maneuver").textContent = maneuverIcon(steps[0]?.modifier, steps[0]?.type);
-        $("aa-street").textContent = steps[0]?.name ? `Head onto ${steps[0].name}` : destName;
-        $("aa-eta").textContent = `${durationMin} min · ${distMiles} mi remaining`;
         if (!silent) log(`Route ready: ${destName} (${distMiles} mi)`);
-      } catch (e) {
+      } catch {
         const dMi = +haversineMiles(origin.lat, origin.lon, destLat, destLon).toFixed(1);
         const coords = [];
         for (let i = 0; i <= 24; i++) { const t = i / 24; coords.push([origin.lon + (destLon - origin.lon) * t, origin.lat + (destLat - origin.lat) * t]); }
@@ -1047,12 +877,10 @@
           coords, steps: [{ name: destName, modifier: "straight", type: "arrive", lon: destLon, lat: destLat, distance: dMi * 1609.344 }],
           distMiles: dMi, durationMin: Math.max(1, Math.round((dMi / 55) * 60)), destName, destLat, destLon, offlineFallback: true
         };
-        prepareRouteArcLength(activeRoute);
-        idbSaveRoute(activeRoute);
+        prepareRouteArcLength(activeRoute); idbSaveRoute(activeRoute);
         $("aa-route-bar").classList.add("active");
         $("aa-route-summary").textContent = `${destName} · ${dMi} mi (offline vector)`;
         $("aa-banner").classList.add("active");
-        if (!silent) log(`OSRM unreachable; using offline vector route to ${destName}`);
       }
     }
 
@@ -1066,7 +894,6 @@
         $("aa-sim-route").textContent = "Sim Drive"; $("aa-sim-route").classList.remove("active");
         $("aa-start-route").classList.add("active"); $("btn-center")?.classList.add("active");
         $("aa-banner").classList.add("active"); sheet.classList.remove("open");
-        log(`Live routing started: ${activeRoute.destName} (${liveGps.active ? "GPS locked" : "awaiting GPS"})`);
       };
     }
     $("aa-sim-route").onclick = () => {
@@ -1076,14 +903,12 @@
       $("aa-sim-route").classList.toggle("active", routeSimActive);
       $("aa-start-route")?.classList.toggle("active", !routeSimActive);
       if (routeSimActive) sheet.classList.remove("open");
-      log(routeSimActive ? "Route simulation driving" : "Route simulation paused");
     };
     $("aa-clear-route").onclick = () => {
       activeRoute = null; routeSimActive = false; routeDistanceM = 0;
       $("aa-route-bar").classList.remove("active"); $("aa-banner").classList.remove("active");
     };
 
-    // Tile cache
     const TILE_SIZE = 256, tileCache = new Map(), MAX_MEM_TILES = 1024, SUBDOMAINS = ["a", "b", "c"];
     let tileErrorsLogged = 0;
     function lonLatToWorldPx(lon, lat, z) {
@@ -1110,10 +935,9 @@
       }
     }
     async function fetchAndStoreTile(key, z, wx, y, entry) {
-      const providers = getTileProviders(z, wx, y);
-      for (let i = 0; i < providers.length; i++) {
+      for (const url of getTileProviders(z, wx, y)) {
         try {
-          const res = await fetchWithTimeout(providers[i], { mode: "cors" }, 4500);
+          const res = await fetchWithTimeout(url, { mode: "cors" }, 4500);
           if (!res.ok) continue;
           const blob = await res.blob();
           if (!blob || blob.size < 300) continue;
@@ -1160,71 +984,44 @@
         const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
         const tx0 = Math.floor(center.x / TILE_SIZE), ty0 = Math.floor(center.y / TILE_SIZE);
         const radius = z === 14 ? 2 : 1;
-        for (let dy = -radius; dy <= radius; dy++) {
-          for (let dx = -radius; dx <= radius; dx++) { getCartoTile(z, tx0 + dx, ty0 + dy); count++; }
-        }
+        for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) { getCartoTile(z, tx0 + dx, ty0 + dy); count++; }
       }
       log(`Pre-caching ${count} corridor tiles (z13-z15) for offline driving`);
     }
 
-    // Strict axis-locked pointer/wheel gestures (NO overlap between X rotation and Y pitch)
     function getPinchDistance() {
       const pts = Array.from(activePointers.values());
       return pts.length < 2 ? 0 : Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
     }
-
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { canvas.setPointerCapture?.(e.pointerId); } catch {}
-
       if (activePointers.size >= 2) {
-        gestureMode = "PINCH";
-        lockedAxis = null;
-        isDraggingMap = false;
-        pinchStartDist = Math.max(12, getPinchDistance());
-        pinchStartZoom = zoomLevel;
-        updateGestureReadout();
-        return;
+        gestureMode = "PINCH"; lockedAxis = null; isDraggingMap = false;
+        pinchStartDist = Math.max(12, getPinchDistance()); pinchStartZoom = zoomLevel;
+        updateGestureReadout(); return;
       }
-
       const now = performance.now();
-      const dt = now - lastTapTs;
-      const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
-      if (dt > 40 && dt < 320 && dist < 36) {
+      if (now - lastTapTs > 40 && now - lastTapTs < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 36) {
         zoomLevel = zoomLevel < 2.15 ? Math.min(2.6, +(zoomLevel + 0.45).toFixed(2)) : 1.72;
-        panOffsetPx = { x: 0, y: 0 };
-        log(`Double-tap zoom: ${zoomLevel.toFixed(2)}x`);
-        lastTapTs = 0;
-      } else {
-        lastTapTs = now; lastTapX = e.clientX; lastTapY = e.clientY;
-      }
-
-      lockedAxis = null;
-      gestureMode = "NONE";
-      isDraggingMap = true;
+        panOffsetPx = { x: 0, y: 0 }; lastTapTs = 0;
+      } else { lastTapTs = now; lastTapX = e.clientX; lastTapY = e.clientY; }
+      lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
       dragStart = { x: e.clientX, y: e.clientY };
-      dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: panOffsetPx.x, py: panOffsetPx.y };
+      dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
     });
-
     canvas.addEventListener("pointermove", (e) => {
       if (!activePointers.has(e.pointerId)) return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
       if (activePointers.size >= 2) {
         gestureMode = "PINCH";
         const d = getPinchDistance();
-        if (pinchStartDist > 10 && d > 10) {
-          zoomLevel = Math.max(0.5, Math.min(2.5, +(pinchStartZoom * (d / pinchStartDist)).toFixed(2)));
-        }
-        updateGestureReadout();
-        return;
+        if (pinchStartDist > 10 && d > 10) zoomLevel = Math.max(0.5, Math.min(2.5, +(pinchStartZoom * (d / pinchStartDist)).toFixed(2)));
+        updateGestureReadout(); return;
       }
-
       if (!isDraggingMap) return;
-      const totalDx = e.clientX - dragStart.x;
-      const totalDy = e.clientY - dragStart.y;
-
+      const totalDx = e.clientX - dragStart.x, totalDy = e.clientY - dragStart.y;
       if (!lockedAxis) {
         if (Math.hypot(totalDx, totalDy) < AXIS_LOCK_PX) return;
         lockedAxis = Math.abs(totalDx) >= Math.abs(totalDy) ? "x" : "y";
@@ -1234,16 +1031,13 @@
         panOffsetPx = { x: 0, y: 0 };
         $("btn-center")?.classList.remove("active");
       }
-
-      if (lockedAxis === "x") {
-        viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
-      } else {
+      if (lockedAxis === "x") viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
+      else {
         viewPitchDeg = Math.max(0, Math.min(62, +(dragBase.pitch - (e.clientY - dragStart.y) * 0.28).toFixed(1)));
         $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
       }
       updateGestureReadout();
     });
-
     const endDrag = (e) => {
       activePointers.delete(e.pointerId);
       try { canvas.releasePointerCapture?.(e.pointerId); } catch {}
@@ -1253,28 +1047,18 @@
       } else if (activePointers.size === 1) {
         const rem = Array.from(activePointers.values())[0];
         lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
-        dragStart = { x: rem.x, y: rem.y };
-        dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
-      } else {
-        isDraggingMap = false; lockedAxis = null; gestureMode = "NONE";
-      }
+        dragStart = { x: rem.x, y: rem.y }; dragBase = { pitch: viewPitchDeg, yaw: viewYawDeg, px: 0, py: 0 };
+      } else { isDraggingMap = false; lockedAxis = null; gestureMode = "NONE"; }
       updateGestureReadout();
     };
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
-
     canvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      panOffsetPx = { x: 0, y: 0 };
-      if (e.ctrlKey || e.metaKey) {
-        zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
-      } else if (e.shiftKey) {
-        viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
-      } else {
-        viewPitchDeg = Math.max(0, Math.min(62, +(viewPitchDeg + (e.deltaY < 0 ? 5 : -5)).toFixed(1)));
-      }
-      $("btn-center")?.classList.remove("active");
-      updateGestureReadout();
+      e.preventDefault(); panOffsetPx = { x: 0, y: 0 };
+      if (e.ctrlKey || e.metaKey) zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
+      else if (e.shiftKey) viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
+      else viewPitchDeg = Math.max(0, Math.min(62, +(viewPitchDeg + (e.deltaY < 0 ? 5 : -5)).toFixed(1)));
+      $("btn-center")?.classList.remove("active"); updateGestureReadout();
     }, { passive: false });
 
     function drawCoupe(cx, cy, _headingDeg, now = 0, pitchDeg = 0) {
@@ -1286,7 +1070,6 @@
       ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
       ctx.translate(cx, cy + bob);
       ctx.scale(0.72, 0.72 * pitchFactor);
-      ctx.rotate(0);
 
       const beamGrad = ctx.createLinearGradient(0, -34, 0, -125);
       beamGrad.addColorStop(0, `rgba(147, 197, 253, ${0.34 * pulse})`);
@@ -1320,9 +1103,7 @@
 
       const r = canvas.getBoundingClientRect();
       if (r.width < 2 || r.height < 2 || canvas.width < 2 || canvas.height < 2) {
-        ensureMapSurfaceReady("zero-size");
-        requestAnimationFrame(frame);
-        return;
+        ensureMapSurfaceReady("zero-size"); requestAnimationFrame(frame); return;
       }
       if (canvas.width !== Math.round(r.width * canvasDpr) || canvas.height !== Math.round(r.height * canvasDpr)) resizeCanvas();
       ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
@@ -1333,8 +1114,7 @@
       const cx = r.width / 2, cy = r.height * 0.64;
       const pitchRad = (viewPitchDeg * Math.PI) / 180;
       const pitchScaleY = Math.max(0.48, Math.cos(pitchRad));
-      const horizonShiftY = -(viewPitchDeg / 62) * (r.height * 0.08);
-      const pivotY = cy + horizonShiftY;
+      const pivotY = cy - (viewPitchDeg / 62) * (r.height * 0.06);
 
       let centerLon = liveGps.lon, centerLat = liveGps.lat, carHeading = liveGps.heading, coords = null;
       if (activeRoute && activeRoute.coords.length > 1) {
@@ -1367,28 +1147,23 @@
       const zFloat = Math.max(3, Math.min(18, 14.45 + Math.log2(Math.max(0.25, zoomLevel))));
       const z = Math.round(zFloat);
       const tileScale = Math.pow(2, zFloat - z);
+      const centerWorld = lonLatToWorldPx(centerLon, centerLat, z);
 
-      const baseWorld = lonLatToWorldPx(centerLon, centerLat, z);
-      const centerWorld = { x: baseWorld.x, y: baseWorld.y };
-
-      // v47: Overscanned offscreen ground + monotonic frustum scanlines (zero triangles, no edge leaks)
       const groundCanvas = frame._groundCanvas || (frame._groundCanvas = document.createElement("canvas"));
       const diag = Math.ceil(Math.hypot(r.width, r.height));
-      const groundSize = Math.ceil(diag * 1.85) + 320;
+      const groundSize = Math.ceil(diag * 2.2) + 480;
       if (groundCanvas.width !== groundSize || groundCanvas.height !== groundSize) {
-        groundCanvas.width = groundSize;
-        groundCanvas.height = groundSize;
+        groundCanvas.width = groundSize; groundCanvas.height = groundSize;
       }
       const gctx = groundCanvas.getContext("2d");
       const gMid = groundSize / 2;
 
       const viewYawRad = (viewYawDeg * Math.PI) / 180;
       const courseYawRad = ((-carHeading + viewYawDeg) * Math.PI) / 180;
-      const cosYaw = Math.cos(courseYawRad);
-      const sinYaw = Math.sin(courseYawRad);
+      const cosYaw = Math.cos(courseYawRad), sinYaw = Math.sin(courseYawRad);
 
       gctx.setTransform(1, 0, 0, 1, 0, 0);
-      gctx.fillStyle = "#0b1424";
+      gctx.fillStyle = "#16243b";
       gctx.fillRect(0, 0, groundSize, groundSize);
 
       gctx.save();
@@ -1396,16 +1171,13 @@
       gctx.rotate(courseYawRad);
       gctx.scale(tileScale, tileScale);
 
-      const gSpan = (groundSize / tileScale) * 0.72;
-      const tMinX = Math.floor((centerWorld.x - gSpan) / TILE_SIZE);
-      const tMaxX = Math.floor((centerWorld.x + gSpan) / TILE_SIZE);
-      const tMinY = Math.floor((centerWorld.y - gSpan) / TILE_SIZE);
-      const tMaxY = Math.floor((centerWorld.y + gSpan) / TILE_SIZE);
+      const gSpan = (groundSize / tileScale) * 0.78;
+      const tMinX = Math.floor((centerWorld.x - gSpan) / TILE_SIZE), tMaxX = Math.floor((centerWorld.x + gSpan) / TILE_SIZE);
+      const tMinY = Math.floor((centerWorld.y - gSpan) / TILE_SIZE), tMaxY = Math.floor((centerWorld.y + gSpan) / TILE_SIZE);
 
       for (let ty = tMinY; ty <= tMaxY; ty++) {
         for (let tx = tMinX; tx <= tMaxX; tx++) {
-          const dx = tx * TILE_SIZE - centerWorld.x;
-          const dy = ty * TILE_SIZE - centerWorld.y;
+          const dx = tx * TILE_SIZE - centerWorld.x, dy = ty * TILE_SIZE - centerWorld.y;
           const entry = getCartoTile(z, tx, ty);
           let drew = false;
           if (entry && entry.loaded && entry.img) {
@@ -1421,8 +1193,7 @@
               const pEntry = tileCache.get(`${pz}/${pwx}/${pty}`) || (dz === 1 && isOnline ? getCartoTile(pz, pwx, pty) : null);
               if (pEntry && pEntry.loaded && pEntry.img) {
                 const subSpan = TILE_SIZE / factor;
-                const sx = (((tx % factor) + factor) % factor) * subSpan;
-                const sy = (((ty % factor) + factor) % factor) * subSpan;
+                const sx = (((tx % factor) + factor) % factor) * subSpan, sy = (((ty % factor) + factor) % factor) * subSpan;
                 gctx.drawImage(pEntry.img, sx, sy, subSpan, subSpan, dx - 0.75, dy - 0.75, TILE_SIZE + 1.5, TILE_SIZE + 1.5);
                 break;
               }
@@ -1437,8 +1208,7 @@
         gctx.beginPath();
         cor.pts.forEach(([lat, lon], idx) => {
           const wp = lonLatToWorldPx(lon, lat, z);
-          const x = wp.x - centerWorld.x;
-          const y = wp.y - centerWorld.y;
+          const x = wp.x - centerWorld.x, y = wp.y - centerWorld.y;
           if (idx === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
         });
         gctx.stroke();
@@ -1446,9 +1216,7 @@
 
       if (coords) {
         gctx.strokeStyle = "rgba(59, 130, 246, 0.45)";
-        gctx.lineWidth = 8 / tileScale;
-        gctx.lineCap = "round";
-        gctx.lineJoin = "round";
+        gctx.lineWidth = 8 / tileScale; gctx.lineCap = "round"; gctx.lineJoin = "round";
         gctx.beginPath();
         coords.forEach(([lon, lat], i) => {
           const wp = lonLatToWorldPx(lon, lat, z);
@@ -1457,8 +1225,7 @@
         });
         gctx.stroke();
 
-        gctx.strokeStyle = "#60a5fa";
-        gctx.lineWidth = 5.5 / tileScale;
+        gctx.strokeStyle = "#60a5fa"; gctx.lineWidth = 5.5 / tileScale;
         gctx.beginPath();
         let started = false;
         for (let i = 0; i < coords.length; i++) {
@@ -1471,98 +1238,85 @@
       }
       gctx.restore();
 
+      // v48: Pivot-locked perspective scanlines (full-bleed edges, car anchored to coordinates)
       const pitchT = Math.max(0, Math.min(1, viewPitchDeg / 62));
       if (pitchT < 0.03) {
-        ctx.drawImage(groundCanvas, gMid - r.width * 0.5, gMid - pivotY, r.width, r.height, 0, 0, r.width, r.height);
+        ctx.drawImage(groundCanvas, gMid - cx, gMid - pivotY, r.width, r.height, 0, 0, r.width, r.height);
       } else {
-        const horizonY = r.height * (0.24 - pitchT * 0.14);
+        const horizonY = r.height * (0.14 - pitchT * 0.08);
         const bottomY = r.height;
-        const strips = 48;
+        const strips = 72;
         const nearScale = 1.18;
-        const farScale = 0.56 - pitchT * 0.16;
-
+        const farScale = 0.45;
         const invNear = 1 / nearScale;
         const invFar = 1 / farScale;
-        const groundSpanY = r.height * 1.15;
+
+        const pivotV = Math.max(0.12, Math.min(0.92, (pivotY - horizonY) / Math.max(1, bottomY - horizonY)));
+        const invPivot = invFar + (invNear - invFar) * Math.pow(pivotV, 1.28);
+        const pivotScale = 1 / invPivot;
+        const pxPerGroundPx = (bottomY - horizonY) / Math.max(190, r.height * 0.90);
 
         for (let i = 0; i < strips; i++) {
-          const v0 = i / strips;
-          const v1 = (i + 1) / strips;
+          const v0 = i / strips, v1 = (i + 1) / strips;
           const y0 = horizonY + (bottomY - horizonY) * v0;
           const y1 = horizonY + (bottomY - horizonY) * v1;
+          const vMid = (v0 + v1) * 0.5;
 
-          const invZ0 = invFar + (invNear - invFar) * Math.pow(v0, 1.35);
-          const invZ1 = invFar + (invNear - invFar) * Math.pow(v1, 1.35);
-          const z0 = 1 / invZ0;
-          const z1 = 1 / invZ1;
+          const invZMid = invFar + (invNear - invFar) * Math.pow(vMid, 1.28);
+          const zMid = 1 / invZMid;
 
-          const gY0 = (v0 - 0.78) * groundSpanY;
-          const gY1 = (v1 - 0.78) * groundSpanY;
-          const sy = gMid + gY0;
-          const sh = Math.max(1, gY1 - gY0);
+          const signedDepth = (vMid - pivotV) * (bottomY - horizonY) / (pivotScale * pxPerGroundPx);
+          const stripGroundH = Math.max(1.5, ((y1 - y0) / (zMid * pxPerGroundPx)) * 1.18);
+          const sy = Math.max(0, Math.min(groundSize - stripGroundH, gMid + signedDepth - stripGroundH * 0.5));
 
-          const scaleMid = (z0 + z1) * 0.5;
-          const drawW = r.width * scaleMid * 1.35;
-          const drawH = Math.max(1.5, y1 - y0 + 0.9);
+          const horizExpand = Math.max(1.65, (pivotScale / Math.max(0.24, zMid)) * 1.35);
+          const srcW = Math.min(groundSize, r.width * horizExpand);
+          const drawW = r.width * horizExpand;
+          const drawH = Math.max(1.6, y1 - y0 + 1.0);
 
           ctx.drawImage(
             groundCanvas,
-            gMid - (r.width * 0.675), sy, r.width * 1.35, sh,
+            gMid - srcW * 0.5, sy, srcW, stripGroundH,
             cx - drawW * 0.5, y0, drawW, drawH
           );
         }
 
-        const fog = ctx.createLinearGradient(0, 0, 0, horizonY + 42);
+        const fog = ctx.createLinearGradient(0, 0, 0, horizonY + 46);
         fog.addColorStop(0, "#060b14");
-        fog.addColorStop(0.65, "rgba(6, 11, 20, 0.55)");
+        fog.addColorStop(0.6, "rgba(6, 11, 20, 0.52)");
         fog.addColorStop(1, "rgba(6, 11, 20, 0)");
         ctx.fillStyle = fog;
-        ctx.fillRect(0, 0, r.width, horizonY + 42);
+        ctx.fillRect(0, 0, r.width, horizonY + 46);
       }
 
       const tiltStrength = Math.sin(pitchRad) * 0.45;
       const camDist = Math.max(340, r.height * 1.15);
-      const fwdX = Math.sin(viewYawRad);
-      const fwdY = -Math.cos(viewYawRad);
-      const rightX = Math.cos(viewYawRad);
-      const rightY = Math.sin(viewYawRad);
-
+      const fwdX = Math.sin(viewYawRad), fwdY = -Math.cos(viewYawRad);
+      const rightX = Math.cos(viewYawRad), rightY = Math.sin(viewYawRad);
       function projectGroundPoint(wx, wy) {
-        const dx = (wx - centerWorld.x) * tileScale;
-        const dy = (wy - centerWorld.y) * tileScale;
-        const gx = dx * cosYaw - dy * sinYaw;
-        const gy = dx * sinYaw + dy * cosYaw;
-        const alongRight = gx * rightX + gy * rightY;
-        const alongFwd = gx * fwdX + gy * fwdY;
+        const dx = (wx - centerWorld.x) * tileScale, dy = (wy - centerWorld.y) * tileScale;
+        const gx = dx * cosYaw - dy * sinYaw, gy = dx * sinYaw + dy * cosYaw;
+        const alongRight = gx * rightX + gy * rightY, alongFwd = gx * fwdX + gy * fwdY;
         const depth = Math.max(0.42, 1 - (-alongFwd * tiltStrength) / camDist);
-        const projRight = alongRight / depth;
-        const projFwd = (alongFwd * pitchScaleY) / depth;
-        return {
-          x: cx + projRight * rightX + projFwd * fwdX,
-          y: pivotY + projRight * rightY + projFwd * fwdY,
-          depth
-        };
+        const projRight = alongRight / depth, projFwd = (alongFwd * pitchScaleY) / depth;
+        return { x: cx + projRight * rightX + projFwd * fwdX, y: pivotY + projRight * rightY + projFwd * fwdY, depth };
       }
 
       if (showBuildings3D && viewPitchDeg > 8 && zoomLevel >= 1.35) {
         const pitchRatio = Math.min(1, (viewPitchDeg - 8) / 52);
         const block = TILE_SIZE * 0.5;
-        const bx0 = Math.floor((centerWorld.x - 900) / block) * block;
-        const by0 = Math.floor((centerWorld.y - 900) / block) * block;
+        const bx0 = Math.floor((centerWorld.x - 900) / block) * block, by0 = Math.floor((centerWorld.y - 900) / block) * block;
         ctx.save();
         for (let gy = by0; gy <= centerWorld.y + 900; gy += block) {
           for (let gx = bx0; gx <= centerWorld.x + 900; gx += block) {
             const hash = Math.abs(Math.sin(Math.round(gx / block) * 12.9898 + Math.round(gy / block) * 78.233)) % 1;
             if (hash < 0.55) continue;
             const pad = block * 0.28;
-            const p0 = projectGroundPoint(gx + pad, gy + pad);
-            const p1 = projectGroundPoint(gx + block - pad, gy + pad);
-            const p2 = projectGroundPoint(gx + block - pad, gy + block - pad);
-            const p3 = projectGroundPoint(gx + pad, gy + block - pad);
+            const p0 = projectGroundPoint(gx + pad, gy + pad), p1 = projectGroundPoint(gx + block - pad, gy + pad);
+            const p2 = projectGroundPoint(gx + block - pad, gy + block - pad), p3 = projectGroundPoint(gx + pad, gy + block - pad);
             const h = (6 + hash * 16) * pitchRatio;
             ctx.fillStyle = "rgba(30, 58, 110, 0.24)";
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y - h); ctx.lineTo(p1.x, p1.y - h); ctx.lineTo(p2.x, p2.y - h); ctx.lineTo(p3.x, p3.y - h);
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y - h); ctx.lineTo(p1.x, p1.y - h); ctx.lineTo(p2.x, p2.y - h); ctx.lineTo(p3.x, p3.y - h);
             ctx.closePath(); ctx.fill();
             ctx.strokeStyle = "rgba(147, 197, 253, 0.24)"; ctx.lineWidth = 1; ctx.stroke();
           }
@@ -1574,9 +1328,7 @@
         const [destLon, destLat] = coords[coords.length - 1];
         const destWp = lonLatToWorldPx(destLon, destLat, z);
         const destPt = projectGroundPoint(destWp.x, destWp.y);
-        ctx.fillStyle = "#f59e0b"; ctx.beginPath();
-        ctx.arc(destPt.x, destPt.y, 8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(destPt.x, destPt.y, 8, 0, Math.PI * 2); ctx.fill();
 
         const progress = Math.min(1, Math.max(0, routeDistanceM / Math.max(1, routeTotalLenM)));
         const steps = activeRoute.steps || [];
@@ -1604,19 +1356,8 @@
         poiMarkers.forEach((p) => {
           const wp = lonLatToWorldPx(p.lon, p.lat, z);
           const pt = projectGroundPoint(wp.x, wp.y);
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2); ctx.fill();
         });
-      }
-
-      if (viewPitchDeg > 4) {
-        const horizonAlpha = Math.min(0.72, (viewPitchDeg / 62) * 0.65).toFixed(2);
-        const hGrad = ctx.createLinearGradient(0, 0, 0, Math.max(40, pivotY * 0.62));
-        hGrad.addColorStop(0, `rgba(6, 11, 20, ${horizonAlpha})`);
-        hGrad.addColorStop(1, "rgba(6, 11, 20, 0)");
-        ctx.fillStyle = hGrad;
-        ctx.fillRect(0, 0, r.width, pivotY);
       }
 
       drawCoupe(cx, pivotY, 0, now, viewPitchDeg);
@@ -1636,17 +1377,13 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        if (location.protocol === "file:") { log("Local file mode: SW skipped (use http/https for PWA)"); return; }
-        navigator.serviceWorker.register("./sw.js?v=47", { scope: "./" })
-          .then((reg) => {
-            reg.update?.().catch(() => {});
-            log("Service Worker active (bk2-hud-v47)");
-          })
+        if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
+        navigator.serviceWorker.register("./sw.js?v=48", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v48)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
 
-    // Read-Only OBD-II BLE Telemetry Translator & GATT Poller
     let obdPollTimer = null, obdBusy = false, obdTranslatorMode = "AUTO", obdRawSamplesLogged = 0;
     const obdState = { rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
     const OBD_KNOWN_PROFILES = [
@@ -1657,39 +1394,27 @@
       { name: "NORDIC-NUS (BLE UART)",      svc: "6e400001-b5a3-f393-e0a9-e50e24dcca9e" },
       { name: "ISSC-UART (Microchip)",      svc: "49535343-fe7d-4ae5-8fa9-9fafd205e455" }
     ];
-
     function normalizeHexStream(rawText, rawBytes) {
-      let ascii = String(rawText || "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f>]/g, " ");
-      const lines = ascii.split(/\r|\n/).map((l) => l.trim()).filter(Boolean);
+      const ascii = String(rawText || "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f>]/g, " ");
       const hexChunks = [];
-      for (const line of lines) {
+      for (const line of ascii.split(/\r|\n/).map((l) => l.trim()).filter(Boolean)) {
         if (/^(NO DATA|STOPPED|SEARCHING|ERROR|UNABLE|BUS INIT|\?)/i.test(line)) continue;
         const tokens = line.split(/[^0-9A-Fa-f]+/).filter((t) => /^[0-9A-Fa-f]{2}$/.test(t));
-        if (tokens.length >= 2) {
-          const joined = tokens.join("").toUpperCase();
-          const pIdx = joined.indexOf("41");
-          hexChunks.push(pIdx !== -1 ? joined.slice(pIdx) : joined);
-        }
+        if (tokens.length >= 2) { const joined = tokens.join("").toUpperCase(); const pIdx = joined.indexOf("41"); hexChunks.push(pIdx !== -1 ? joined.slice(pIdx) : joined); }
       }
       if (hexChunks.length) return hexChunks.join("");
       if (rawBytes && rawBytes.length >= 3) return Array.from(rawBytes).map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
       return ascii.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
     }
-
     function parseTranslatedPid(rawText, pid, rawBytes) {
       const clean = normalizeHexStream(rawText, rawBytes);
       let idx = clean.indexOf("41" + String(pid).toUpperCase());
       if (idx === -1) idx = clean.indexOf("61" + String(pid).toUpperCase());
       if (idx === -1) return null;
       const bytes = [];
-      for (let i = idx + 4; i + 1 < clean.length && bytes.length < 4; i += 2) {
-        const val = parseInt(clean.slice(i, i + 2), 16);
-        if (Number.isNaN(val)) break;
-        bytes.push(val);
-      }
+      for (let i = idx + 4; i + 1 < clean.length && bytes.length < 4; i += 2) { const val = parseInt(clean.slice(i, i + 2), 16); if (Number.isNaN(val)) break; bytes.push(val); }
       return bytes.length ? bytes : null;
     }
-
     function parsePassiveTelemetryTokens(text) {
       if (!text) return false;
       let updated = false;
@@ -1698,7 +1423,6 @@
       const vM = text.match(/(\d{1,2}\.\d)\s*V\b/i); if (vM) { obdState.volts = Number(vM[1]); updated = true; }
       return updated;
     }
-
     function applyPidToState(cmd, respText, respBytes) {
       if (cmd === "ATRV") {
         const m = String(respText || "").match(/(\d{1,2}(?:\.\d+)?)\s*V?/i);
@@ -1706,188 +1430,112 @@
         return false;
       }
       const mapPid = { "010C": ["0C", 2, (b) => obdState.rpm = ((b[0] * 256) + b[1]) / 4], "010D": ["0D", 1, (b) => obdState.mph = b[0] * 0.621371], "0111": ["11", 1, (b) => obdState.tps = (b[0] * 100) / 255], "0105": ["05", 1, (b) => obdState.coolantF = ((b[0] - 40) * 9) / 5 + 32], "010F": ["0F", 1, (b) => obdState.iatF = ((b[0] - 40) * 9) / 5 + 32], "0146": ["46", 1, (b) => obdState.ambientF = ((b[0] - 40) * 9) / 5 + 32], "015C": ["5C", 1, (b) => obdState.oilF = ((b[0] - 40) * 9) / 5 + 32] };
-      const spec = mapPid[cmd];
-      if (!spec) return false;
+      const spec = mapPid[cmd]; if (!spec) return false;
       const b = parseTranslatedPid(respText, spec[0], respBytes);
       if (b && b.length >= spec[1]) { spec[2](b); return true; }
       return false;
     }
-
     async function discoverReadOnlyUart(server) {
       let txChar = null, rxChar = null, profileName = "CUSTOM-GATT";
       for (const p of OBD_KNOWN_PROFILES) {
         try {
-          const svc = await server.getPrimaryService(p.svc);
-          const chars = await svc.getCharacteristics();
-          for (const c of chars) {
-            if (!txChar && (c.properties.write || c.properties.writeWithoutResponse)) txChar = c;
-            if (!rxChar && (c.properties.notify || c.properties.indicate)) rxChar = c;
-          }
+          const chars = await (await server.getPrimaryService(p.svc)).getCharacteristics();
+          for (const c of chars) { if (!txChar && (c.properties.write || c.properties.writeWithoutResponse)) txChar = c; if (!rxChar && (c.properties.notify || c.properties.indicate)) rxChar = c; }
           if (rxChar) { profileName = p.name; break; }
-        } catch {}
-      }
-      if (!rxChar && server.getPrimaryServices) {
-        try {
-          for (const svc of await server.getPrimaryServices()) {
-            const chars = await svc.getCharacteristics();
-            let localTx = null, localRx = null;
-            for (const c of chars) {
-              if (!localTx && (c.properties.write || c.properties.writeWithoutResponse)) localTx = c;
-              if (!localRx && (c.properties.notify || c.properties.indicate)) localRx = c;
-            }
-            if (localRx) { rxChar = localRx; txChar = localTx; profileName = `AUTO(${svc.uuid.slice(0, 8)})`; break; }
-          }
         } catch {}
       }
       return { txChar, rxChar, profileName };
     }
-
     async function startObdPolling(server) {
-      stopObdPolling();
-      obdRawSamplesLogged = 0;
+      stopObdPolling(); obdRawSamplesLogged = 0;
       const { txChar, rxChar, profileName } = await discoverReadOnlyUart(server);
-      log(`OBD Translator profile: ${profileName} (TX=${txChar ? "OK" : "NONE"}, RX=${rxChar ? "OK" : "NONE"})`);
-      if (!rxChar) { log("OBD GATT connected (no notify/indicate characteristic found)"); return; }
-
+      log(`OBD Translator profile: ${profileName}`);
+      if (!rxChar) return;
       let textBuf = "", byteBuf = [], resolveCmd = null, passiveHits = 0;
       await rxChar.startNotifications();
       rxChar.addEventListener("characteristicvaluechanged", (ev) => {
-        const dv = ev.target.value;
-        const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
-        const chunk = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-        textBuf += chunk;
+        const dv = ev.target.value, bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+        textBuf += new TextDecoder("utf-8", { fatal: false }).decode(bytes);
         for (let i = 0; i < bytes.length; i++) byteBuf.push(bytes[i]);
         if (byteBuf.length > 512) byteBuf = byteBuf.slice(-256);
-        if (obdRawSamplesLogged < 4) {
-          obdRawSamplesLogged++;
-          log(`RX sample: "${chunk.trim().slice(0, 32)}" [${Array.from(bytes.slice(0, 16)).map((b) => b.toString(16).padStart(2, "0")).join(" ")}]`);
-        }
         if (parsePassiveTelemetryTokens(textBuf)) { passiveHits++; updateTelemetry(obdState); textBuf = ""; byteBuf = []; }
-        if ((textBuf.includes(">") || textBuf.includes("\r")) && resolveCmd) {
-          const out = { text: textBuf, bytes: byteBuf.slice() };
-          textBuf = ""; byteBuf = []; const fn = resolveCmd; resolveCmd = null; fn(out);
-        }
+        if ((textBuf.includes(">") || textBuf.includes("\r")) && resolveCmd) { const out = { text: textBuf, bytes: byteBuf.slice() }; textBuf = ""; byteBuf = []; const fn = resolveCmd; resolveCmd = null; fn(out); }
       });
-
-      if (!txChar) { obdTranslatorMode = "PASSIVE_STREAM"; log("Read-only PASSIVE_STREAM active"); return; }
+      if (!txChar) { obdTranslatorMode = "PASSIVE_STREAM"; return; }
       const sendCmd = (cmd, term = "\r") => new Promise((resolve) => {
         textBuf = ""; byteBuf = []; resolveCmd = resolve;
         const payload = new TextEncoder().encode(cmd + term);
         const writer = txChar.writeValueWithoutResponse ? txChar.writeValueWithoutResponse(payload) : txChar.writeValue(payload);
         Promise.resolve(writer).catch(() => {});
-        setTimeout(() => {
-          if (resolveCmd === resolve) { const fb = { text: textBuf, bytes: byteBuf.slice() }; textBuf = ""; byteBuf = []; resolveCmd = null; resolve(fb); }
-        }, 650);
+        setTimeout(() => { if (resolveCmd === resolve) { const fb = { text: textBuf, bytes: byteBuf.slice() }; textBuf = ""; byteBuf = []; resolveCmd = null; resolve(fb); } }, 650);
       });
-
       for (const initCmd of ["ATZ", "ATE0", "ATL0", "ATH1", "ATSP0"]) await sendCmd(initCmd, "\r");
-      const probe = await sendCmd("010C", "\r");
-      if (applyPidToState("010C", probe.text, probe.bytes)) {
-        obdTranslatorMode = /7E[0-9A-F]|18DA/i.test(probe.text) ? "CAN_HEADER" : "ELM_ASCII";
-        updateTelemetry(obdState);
-      } else {
-        await sendCmd("ATH0", "\r\n");
-        obdTranslatorMode = passiveHits > 0 ? "PASSIVE_STREAM" : "ELM_ASCII";
-      }
-      log(`OBD Translator active (${obdTranslatorMode}) — read-only PID loop started`);
-
       const pids = ["010C", "010D", "0111", "0105", "010F", "0146", "015C", "ATRV"];
-      let pIdx = 0, missStreak = 0;
+      let pIdx = 0;
       obdPollTimer = setInterval(async () => {
-        if (obdBusy || demoOn) return;
-        obdBusy = true;
+        if (obdBusy || demoOn) return; obdBusy = true;
         try {
           const cmd = pids[pIdx++ % pids.length];
-          const resp = await sendCmd(cmd, missStreak >= 6 ? "\r\n" : "\r");
-          if (applyPidToState(cmd, resp.text, resp.bytes)) { missStreak = 0; updateTelemetry(obdState); }
-          else missStreak++;
+          const resp = await sendCmd(cmd, "\r");
+          if (applyPidToState(cmd, resp.text, resp.bytes)) updateTelemetry(obdState);
         } finally { obdBusy = false; }
       }, 170);
     }
-
-    function stopObdPolling() {
-      if (obdPollTimer) { clearInterval(obdPollTimer); obdPollTimer = null; }
-      obdBusy = false;
-    }
+    function stopObdPolling() { if (obdPollTimer) { clearInterval(obdPollTimer); obdPollTimer = null; } obdBusy = false; }
 
     (function bindHudControls() {
-      const bind = (id, fn) => {
-        const el = $(id);
-        if (!el) return;
-        el.onclick = (ev) => { ev.preventDefault?.(); try { fn(ev); } catch (err) { log(`${id} error: ${err.message}`); } };
-      };
+      const bind = (id, fn) => { const el = $(id); if (el) el.onclick = (ev) => { ev.preventDefault?.(); try { fn(ev); } catch (err) { log(`${id} error: ${err.message}`); } }; };
       bind("btn-log", () => $("drawer")?.classList.toggle("open"));
       bind("btn-cache-area", () => cacheCurrentArea());
       bind("btn-demo", () => {
         demoOn = !demoOn; demoStart = performance.now();
         $("btn-demo").textContent = demoOn ? "DEMO: ON" : "DEMO: OFF";
         $("btn-demo").classList.toggle("active", demoOn);
-        if (!demoOn && !window.__obdDevice?.gatt?.connected) {
-          updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
-        }
-        log(demoOn ? "Demo 0-60 pull started" : "Demo stopped");
+        if (!demoOn && !window.__obdDevice?.gatt?.connected) updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
       });
       bind("btn-search", () => { if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open"); else openSheet(true); });
       bind("aa-close", () => $("aa-sheet")?.classList.remove("open"));
       window.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("aa-sheet")?.classList.remove("open"); });
-      bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
-      bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); log(`Zoom: ${zoomLevel.toFixed(2)}x`); });
+      bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); });
+      bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); });
       bind("btn-center", () => {
         zoomLevel = 1.72; panOffsetPx = { x: 0, y: 0 }; viewPitchDeg = 34; viewYawDeg = 0; routeSimActive = false;
-        $("aa-sim-route").textContent = "Sim Drive";
-        $("btn-center")?.classList.add("active");
-        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
-        updateGestureReadout();
-        log("Map centered (3D 34°, zoom 1.72x)");
+        $("aa-sim-route").textContent = "Sim Drive"; $("btn-center")?.classList.add("active");
+        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1); updateGestureReadout();
       });
       bind("btn-3d", () => {
         showBuildings3D = !showBuildings3D;
         if (showBuildings3D && viewPitchDeg <= 1) viewPitchDeg = 46;
         if (!showBuildings3D) viewPitchDeg = 0;
-        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
-        updateGestureReadout();
-        log(`3D buildings: ${showBuildings3D ? "ON" : "OFF"} (pitch ${viewPitchDeg}°)`);
+        $("btn-3d")?.classList.toggle("active", showBuildings3D && viewPitchDeg > 1); updateGestureReadout();
       });
       if ($("btn-3d")) $("btn-3d").classList.toggle("active", showBuildings3D && viewPitchDeg > 1);
       bind("btn-poi", async () => {
         showPoi = !showPoi; $("btn-poi")?.classList.toggle("active", showPoi);
         if (showPoi && poiMarkers.length === 0) await runSearch("fuel or coffee", true);
-        log(`POI: ${showPoi ? "ON" : "OFF"}`);
       });
       bind("btn-ble", async () => {
         const btn = $("btn-ble"), statusEl = $("ble-status");
         if (window.__obdDevice && window.__obdDevice.gatt?.connected) {
           stopObdPolling(); try { window.__obdDevice.gatt.disconnect(); } catch {}
-          window.__obdDevice = null; btn?.classList.remove("active");
-          if (statusEl) statusEl.textContent = "OBD: IDLE";
-          updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
-          log("OBD BLE disconnected"); return;
+          window.__obdDevice = null; btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE";
+          updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" }); return;
         }
-        if (!navigator.bluetooth) {
-          const sim = !btn?.classList.contains("active");
-          btn?.classList.toggle("active", sim);
-          if (statusEl) statusEl.textContent = sim ? "OBD: SIM LINK" : "OBD: IDLE";
-          log(sim ? "Web Bluetooth unavailable here; OBD status set to SIM LINK." : "OBD status reset to IDLE."); return;
-        }
+        if (!navigator.bluetooth) { const sim = !btn?.classList.contains("active"); btn?.classList.toggle("active", sim); if (statusEl) statusEl.textContent = sim ? "OBD: SIM LINK" : "OBD: IDLE"; return; }
         try {
           if (statusEl) statusEl.textContent = "OBD: SCANNING...";
-          const dev = await navigator.bluetooth.requestDevice({
-            acceptAllDevices: true,
-            optionalServices: OBD_KNOWN_PROFILES.map((p) => p.svc)
-          });
+          const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OBD_KNOWN_PROFILES.map((p) => p.svc) });
           window.__obdDevice = dev;
-          dev.addEventListener("gattserverdisconnected", () => { stopObdPolling(); btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE"; log("OBD BLE GATT disconnected"); });
-          if (dev.gatt) { const server = await dev.gatt.connect(); log("OBD GATT connected: " + (dev.name || dev.id || "ELM327")); startObdPolling(server); }
-          btn?.classList.add("active");
-          if (statusEl) statusEl.textContent = "OBD: " + (dev.name || "CONNECTED");
-          localStorage.setItem("bk2_obd_name", dev.name || "");
+          dev.addEventListener("gattserverdisconnected", () => { stopObdPolling(); btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE"; });
+          if (dev.gatt) { const server = await dev.gatt.connect(); startObdPolling(server); }
+          btn?.classList.add("active"); if (statusEl) statusEl.textContent = "OBD: " + (dev.name || "CONNECTED");
         } catch (e) { stopObdPolling(); btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE"; log("BLE canceled/failed: " + e.message); }
       });
       hudMountState.controlsBound = true;
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v47",
+      version: "v48",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewPitchDeg, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
@@ -1904,26 +1552,18 @@
       const tx0 = Math.floor(center.x / TILE_SIZE), ty0 = Math.floor(center.y / TILE_SIZE);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) getCartoTile(z, tx0 + dx, ty0 + dy);
     }
-
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => runOrderedHudMount("DOMContentLoaded"), { once: true });
     else runOrderedHudMount("immediate");
     window.addEventListener("load", () => runOrderedHudMount("load"), { once: true });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastFrameTs = performance.now(); runOrderedHudMount("visibility"); } });
 
     setInterval(() => {
-      hudMountState.watchdogTicks++;
-      updateNetBadge();
+      hudMountState.watchdogTicks++; updateNetBadge();
       const stalled = !hudMountState.loopRunning || (performance.now() - hudMountState.lastFrameTs > 2500);
       if (canvas.width < 4 || canvas.height < 4 || stalled) {
         ensureMapSurfaceReady(stalled ? "loop-stall" : "canvas-empty");
         if (stalled) { lastFrameTs = performance.now(); requestAnimationFrame(frame); }
       }
-      const z = Math.max(3, Math.min(18, Math.round(14.45 + Math.log2(Math.max(0.25, zoomLevel)))));
-      const center = lonLatToWorldPx(liveGps.lon, liveGps.lat, z);
-      const tx = Math.floor(center.x / TILE_SIZE), ty = Math.floor(center.y / TILE_SIZE);
-      const key = `${z}/${((tx % (1 << z)) + (1 << z)) % (1 << z)}/${ty}`;
-      const entry = tileCache.get(key);
-      if (!entry || (!entry.loaded && !entry.loading && isOnline)) getCartoTile(z, tx, ty);
     }, 3000);
   </script>
 </body>
