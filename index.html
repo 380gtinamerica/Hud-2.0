@@ -609,7 +609,6 @@
       });
     }
 
-    // --- Settings Menu, Night Mode & Drawers ---
     let mapNightMode = localStorage.getItem("bk2_map_night_mode") === "1";
 
     function syncNightModeUI() {
@@ -715,7 +714,6 @@
       try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(timer); }
     }
 
-    // --- Media Launcher State (YTM = Red, Spotify = Green) ---
     const ACTIVE_MEDIA_KEY = "bk2_active_media_app";
     let activeMediaApp = localStorage.getItem(ACTIVE_MEDIA_KEY) || "";
     let mediaChannel = null;
@@ -795,7 +793,6 @@
     };
     refreshPermissionsStatus();
 
-    // --- Telemetry & Zones ---
     function applyZones(rpm, tps) {
       const rpmCard = $("rpm-card");
       rpmCard.classList.remove("state-eco", "state-warn", "state-danger");
@@ -865,7 +862,6 @@
       { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  timing: 12, rail: 620,  volts: 14.2 }
     ];
 
-    // --- Flat Navigation Engine (v62) ---
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
     let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0, showBuildings3D = true;
     let gestureMode = "NONE", lockedAxis = null;
@@ -1521,7 +1517,6 @@
       });
     }
 
-    // --- OBD-II BLE ---
     let obdPollTimer = null, obdBusy = false, obdTranslatorMode = "AUTO", obdRawSamplesLogged = 0;
     const obdState = { rpm: 0, mph: 0, tps: 0, timingDeg: 0, railPsi: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
     const OBD_KNOWN_PROFILES = [
