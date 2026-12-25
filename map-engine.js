@@ -63,9 +63,23 @@ export class MapEngine {
     return puck;
   }
 
-  init3D() {
+  destroy3D() {
     clearTimeout(this.loadTimeout);
+    this.loadTimeout = null;
     this.mapReady3D = false;
+    if (this.marker) {
+      try { this.marker.remove(); } catch {}
+      this.marker = null;
+    }
+    if (this.map) {
+      try { this.map.remove(); } catch {}
+      this.map = null;
+    }
+    if (this.host) this.host.innerHTML = "";
+  }
+
+  init3D() {
+    this.destroy3D();
     if (!window.maplibregl) {
       this.switchTo2D("NO WEBGL");
       return;
@@ -76,9 +90,9 @@ export class MapEngine {
         container: this.host.id,
         style: "https://tiles.openfreemap.org/styles/dark",
         center: this.coords,
-        zoom: 17.5,
+        zoom: this.computeZoom(),
         pitch: 62,
-        bearing: 0,
+        bearing: this.heading,
         antialias: true
       });
 
@@ -120,7 +134,7 @@ export class MapEngine {
         clearTimeout(this.loadTimeout);
         this.mapReady3D = false;
         this.switchTo2D("CTX LOST");
-      }, false);
+      }, { once: true });
     } catch (e) {
       clearTimeout(this.loadTimeout);
       this.mapReady3D = false;
@@ -219,14 +233,28 @@ export class MapEngine {
   }
 
   set3DEnabled(enabled) {
-    this.userLocked2D = !enabled;
-    this.terrainEnabled = Boolean(enabled);
-    this.evaluateMode();
+    const nextEnabled = Boolean(enabled);
+    this.userLocked2D = !nextEnabled;
+    this.terrainEnabled = nextEnabled;
+    if (nextEnabled) {
+      this.onStatus?.("3D · LOADING");
+      this.init3D();
+    } else {
+      this.evaluateMode();
+    }
   }
 
   evaluateMode() {
     if (navigator.onLine === false) {
       this.switchTo2D("OFFLINE");
+      return;
+    }
+    if (this.userLocked2D || !this.terrainEnabled) {
+      if (this.map && this.mapReady3D) {
+        this.switchTo2D("0°");
+      } else {
+        this.switchTo2D("LOCKED");
+      }
       return;
     }
     if (!this.map) {
@@ -235,10 +263,7 @@ export class MapEngine {
     }
     if (this.mapReady3D) {
       this.map.resize();
-      if (this.userLocked2D || !this.terrainEnabled) this.switchTo2D("0°");
-      else this.switchTo3D("3D · 62°");
-    } else if (this.userLocked2D || !this.terrainEnabled) {
-      this.switchTo2D("0°");
+      this.switchTo3D("3D · 62°");
     } else {
       this.map.triggerRepaint();
     }
