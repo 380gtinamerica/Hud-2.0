@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=64" />
+  <link rel="manifest" href="./manifest.json?v=66" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -107,7 +107,7 @@
     .col-left {
       grid-area: left;
       display: grid;
-      grid-template-rows: minmax(82px, 1fr) minmax(88px, auto) minmax(94px, auto) 52px;
+      grid-template-rows: minmax(82px, 1fr) minmax(82px, 1fr) minmax(94px, auto) 52px;
       gap: 6px;
       min-height: 0;
       height: 100%;
@@ -116,7 +116,7 @@
     .col-right {
       grid-area: right;
       display: grid;
-      grid-template-rows: minmax(86px, 1fr) minmax(112px, auto) minmax(82px, 1fr);
+      grid-template-rows: repeat(3, minmax(0, 1fr));
       gap: 6px;
       min-height: 0;
       height: 100%;
@@ -131,20 +131,112 @@
     .label { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
     .val { font-size: 1.72rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
     .unit { font-size: 0.72rem; color: var(--muted); margin-left: 4px; }
-    .bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-top: 5px; }
-    .bar > i { display: block; height: 100%; width: 0%; background: var(--cobalt); transition: width 120ms linear, background 150ms ease; }
+    .bar {
+      position: relative; height: 6px; background: rgba(255,255,255,0.08);
+      border-radius: 999px; overflow: hidden; margin-top: 5px;
+    }
+    .bar > i {
+      position: relative; display: block; height: 100%; width: 0%;
+      background: var(--cobalt); transition: width 120ms linear, background 150ms ease;
+    }
 
-    .state-eco { border-color: rgba(34,197,94,0.78); box-shadow: inset 0 0 14px rgba(34,197,94,0.16); }
+    .perf-card {
+      --zone-color: var(--cobalt);
+      --zone-glow: rgba(59, 130, 246, 0.25);
+      --zone-pulse-speed: 2.6s;
+      --zone-sweep-speed: 2.4s;
+      --zone-intensity: 0.14;
+      isolation: isolate;
+    }
+    .perf-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--zone-color) 22%, transparent) 50%,
+        transparent 100%
+      );
+      opacity: calc(var(--zone-intensity) * 0.55);
+      transform: translateX(-110%);
+      animation: perfSweep var(--zone-sweep-speed) linear infinite;
+      z-index: 0;
+    }
+    .perf-card > * { position: relative; z-index: 1; }
+    .perf-card .bar > i::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent);
+      transform: translateX(-100%);
+      animation: barSheen calc(var(--zone-sweep-speed) * 0.7) ease-in-out infinite;
+    }
+
+    @keyframes perfSweep {
+      0%   { transform: translateX(-115%); }
+      100% { transform: translateX(115%); }
+    }
+    @keyframes barSheen {
+      0%   { transform: translateX(-120%); }
+      100% { transform: translateX(220%); }
+    }
+    @keyframes zonePulseEco {
+      0%, 100% { box-shadow: inset 0 0 12px rgba(34,197,94,0.14), 0 0 0 rgba(34,197,94,0); }
+      50%      { box-shadow: inset 0 0 18px rgba(34,197,94,0.24), 0 0 12px rgba(34,197,94,0.22); }
+    }
+    @keyframes zonePulseWarn {
+      0%, 100% { box-shadow: inset 0 0 14px rgba(249,115,22,0.18), 0 0 6px rgba(249,115,22,0.18); }
+      50%      { box-shadow: inset 0 0 24px rgba(249,115,22,0.32), 0 0 16px rgba(249,115,22,0.36); }
+    }
+    @keyframes zonePulseDanger {
+      0%, 100% { box-shadow: inset 0 0 16px rgba(239,68,68,0.24), 0 0 10px rgba(239,68,68,0.32); }
+      50%      { box-shadow: inset 0 0 28px rgba(239,68,68,0.44), 0 0 22px rgba(239,68,68,0.58); }
+    }
+
+    .state-eco {
+      --zone-color: var(--eco);
+      --zone-pulse-speed: 2.2s;
+      --zone-sweep-speed: 2.1s;
+      --zone-intensity: 0.42;
+      border-color: rgba(34,197,94,0.78);
+      animation: zonePulseEco var(--zone-pulse-speed) ease-in-out infinite;
+    }
     .state-eco .val { color: var(--eco); }
     .state-eco .bar > i { background: var(--eco); }
 
-    .state-warn { border-color: rgba(249,115,22,0.85); box-shadow: inset 0 0 16px rgba(249,115,22,0.20); }
+    .state-warn {
+      --zone-color: var(--warn);
+      --zone-pulse-speed: 1.25s;
+      --zone-sweep-speed: 1.15s;
+      --zone-intensity: 0.72;
+      border-color: rgba(249,115,22,0.88);
+      animation: zonePulseWarn var(--zone-pulse-speed) ease-in-out infinite;
+    }
     .state-warn .val { color: var(--warn); }
     .state-warn .bar > i { background: var(--warn); }
 
-    .state-danger { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 18px rgba(239,68,68,0.26); }
+    .state-danger {
+      --zone-color: var(--danger);
+      --zone-pulse-speed: 0.62s;
+      --zone-sweep-speed: 0.58s;
+      --zone-intensity: 1;
+      border-color: rgba(239,68,68,0.95);
+      animation: zonePulseDanger var(--zone-pulse-speed) ease-in-out infinite;
+    }
     .state-danger .val { color: var(--danger); }
     .state-danger .bar > i { background: var(--danger); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .perf-card::before,
+      .perf-card .bar > i::after,
+      .state-eco,
+      .state-warn,
+      .state-danger {
+        animation: none !important;
+      }
+    }
 
     .media-card { padding: 6px; justify-content: center; }
     .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 100%; }
@@ -304,24 +396,16 @@
 
     <main class="grid-3">
       <section class="col-left">
-        <div id="tps-card" class="card">
+        <div id="rpm-card" class="card perf-card">
+          <div class="label">Engine RPM</div>
+          <div><span id="rpm-val" class="val">0</span><span class="unit">RPM</span></div>
+          <div class="bar"><i id="rpm-bar"></i></div>
+        </div>
+
+        <div id="tps-card" class="card perf-card">
           <div class="label">Throttle Position</div>
           <div><span id="tps-val" class="val">0</span><span class="unit">%</span></div>
           <div class="bar"><i id="tps-bar"></i></div>
-        </div>
-
-        <div class="card temp-card">
-          <div class="label">Timing / Rail Pressure</div>
-          <div class="temp-pair">
-            <div class="temp-box">
-              <div class="label">Timing (010E)</div>
-              <div id="timing-val" class="t-val">--<span class="t-unit">°</span></div>
-            </div>
-            <div class="temp-box">
-              <div class="label">Fuel Rail (0123)</div>
-              <div id="rail-val" class="t-val">--<span class="t-unit">PSI</span></div>
-            </div>
-          </div>
         </div>
 
         <div class="card nav-card">
@@ -386,10 +470,18 @@
       </section>
 
       <section class="col-right">
-        <div id="rpm-card" class="card">
-          <div class="label">Engine RPM</div>
-          <div><span id="rpm-val" class="val">0</span><span class="unit">RPM</span></div>
-          <div class="bar"><i id="rpm-bar"></i></div>
+        <div class="card temp-card">
+          <div class="label">Timing / Rail Pressure</div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">Timing (010E)</div>
+              <div id="timing-val" class="t-val">--<span class="t-unit">°</span></div>
+            </div>
+            <div class="temp-box">
+              <div class="label">Fuel Rail (0123)</div>
+              <div id="rail-val" class="t-val">--<span class="t-unit">PSI</span></div>
+            </div>
+          </div>
         </div>
 
         <div class="card temp-card">
@@ -410,7 +502,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card temp-card">
           <div class="label">IAT / Ambient Temp</div>
           <div class="temp-pair">
             <div class="temp-box">
@@ -778,17 +870,26 @@
     refreshPermissionsStatus();
 
     function applyZones(rpm, tps) {
+      const rpmPct = Math.min(1, Math.max(0, (rpm || 0) / 7000));
+      const tpsPct = Math.min(1, Math.max(0, (tps || 0) / 100));
+
       const rpmCard = $("rpm-card");
       rpmCard.classList.remove("state-eco", "state-warn", "state-danger");
-      if (rpm >= 5000) rpmCard.classList.add("state-danger");
-      else if (rpm >= 3600) rpmCard.classList.add("state-warn");
-      else if (rpm >= 2100 && rpm <= 2500) rpmCard.classList.add("state-eco");
+      let rpmZone = "idle";
+      if (rpm >= 5000) { rpmCard.classList.add("state-danger"); rpmZone = "danger"; }
+      else if (rpm >= 3600) { rpmCard.classList.add("state-warn"); rpmZone = "warn"; }
+      else if (rpm >= 2100 && rpm <= 2500) { rpmCard.classList.add("state-eco"); rpmZone = "eco"; }
+      rpmCard.style.setProperty("--zone-intensity", (0.12 + rpmPct * 0.88).toFixed(2));
+      rpmCard.style.setProperty("--zone-sweep-speed", (rpmZone === "danger" ? 0.55 : rpmZone === "warn" ? 1.1 : (2.6 - rpmPct * 1.4)).toFixed(2) + "s");
 
       const tpsCard = $("tps-card");
       tpsCard.classList.remove("state-eco", "state-warn", "state-danger");
-      if (tps >= 80) tpsCard.classList.add("state-danger");
-      else if (tps >= 45) tpsCard.classList.add("state-warn");
-      else if (tps > 0 && tps <= 22) tpsCard.classList.add("state-eco");
+      let tpsZone = "idle";
+      if (tps >= 80) { tpsCard.classList.add("state-danger"); tpsZone = "danger"; }
+      else if (tps >= 45) { tpsCard.classList.add("state-warn"); tpsZone = "warn"; }
+      else if (tps > 0 && tps <= 22) { tpsCard.classList.add("state-eco"); tpsZone = "eco"; }
+      tpsCard.style.setProperty("--zone-intensity", (0.12 + tpsPct * 0.88).toFixed(2));
+      tpsCard.style.setProperty("--zone-sweep-speed", (tpsZone === "danger" ? 0.55 : tpsZone === "warn" ? 1.1 : (2.6 - tpsPct * 1.4)).toFixed(2) + "s");
     }
     function applyBatteryState(volts) {
       const el = $("top-batt");
@@ -812,9 +913,12 @@
         if (gearEl) gearEl.textContent = gearText;
       }
     }
+    let lastTelemetryMph = 0;
     function updateTelemetry({ rpm, mph, tps, timingDeg, railPsi, coolantF, oilF, iatF, ambientF, volts, gear }) {
+      const safeMph = Math.max(0, Number(mph || 0));
+      lastTelemetryMph = safeMph;
       $("rpm-val").textContent = Math.round(rpm || 0);
-      $("speed-val").textContent = Math.round(mph || 0);
+      $("speed-val").textContent = Math.round(safeMph);
       $("tps-val").textContent = Math.round(tps || 0);
       const tDeg = (typeof timingDeg === "number" && !Number.isNaN(timingDeg)) ? `${Math.round(timingDeg)}<span class="t-unit">°</span>` : `--<span class="t-unit">°</span>`;
       const rPsi = (typeof railPsi === "number" && !Number.isNaN(railPsi)) ? `${Math.round(railPsi)}<span class="t-unit">PSI</span>` : `--<span class="t-unit">PSI</span>`;
@@ -846,17 +950,34 @@
       { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  timing: 12, rail: 620,  volts: 14.2 }
     ];
 
+    const DEFAULT_ZOOM = 1.72;
+    const STOPPED_AUTO_ZOOM = +(DEFAULT_ZOOM * 2).toFixed(2); // 3.44 (2x default when stopped)
+    const MIN_AUTO_ZOOM = 0.88;
+    const MAX_MANUAL_ZOOM = 4.2;
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
-    let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0;
+    let zoomLevel = STOPPED_AUTO_ZOOM, autoZoomEnabled = true, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0;
     let gestureMode = "NONE", lockedAxis = null;
     const AXIS_LOCK_PX = 10;
-    let activePointers = new Map(), pinchStartDist = 0, pinchStartZoom = 1.72;
+    let activePointers = new Map(), pinchStartDist = 0, pinchStartZoom = STOPPED_AUTO_ZOOM;
     let lastTapTs = 0, lastTapX = 0, lastTapY = 0, isDraggingMap = false;
     let dragStart = { x: 0, y: 0 }, dragBase = { yaw: 0, px: 0, py: 0 };
     let showPoi = false, activeRoute = null, routeSimActive = false;
     let routeDistanceM = 0, routeTotalLenM = 0, routeCumDistM = [], routeHeadingDeg = 0;
     let poiMarkers = [], lastRerouteTs = 0;
     let liveGps = { lat: origin.lat, lon: origin.lon, heading: 0, speedMph: null, active: false, lastFixTs: 0 };
+
+    function computeSpeedAutoZoom(mph) {
+      const s = Math.max(0, Number(mph || 0));
+      if (s <= 1) return STOPPED_AUTO_ZOOM;
+      // Smooth exponential pull-back: 3.44 at 0 MPH -> ~1.72 at 35 MPH -> ~0.88 at 85+ MPH
+      const target = MIN_AUTO_ZOOM + (STOPPED_AUTO_ZOOM - MIN_AUTO_ZOOM) * Math.exp(-s / 46);
+      return Math.max(MIN_AUTO_ZOOM, Math.min(STOPPED_AUTO_ZOOM, target));
+    }
+
+    function setManualZoom(nextZoom) {
+      autoZoomEnabled = false;
+      zoomLevel = Math.max(0.5, Math.min(MAX_MANUAL_ZOOM, +nextZoom.toFixed(2)));
+    }
 
     const OFFLINE_CORRIDORS = [
       { kind: "highway", name: "I-15", pts: [[41.45, -112.03], [41.27, -112.02], [41.18, -112.00], [41.07, -111.97], [40.76, -111.90]] },
@@ -1176,13 +1297,13 @@
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { canvas.setPointerCapture?.(e.pointerId); } catch {}
       if (activePointers.size >= 2) {
-        gestureMode = "PINCH"; lockedAxis = null; isDraggingMap = false;
+        gestureMode = "PINCH"; lockedAxis = null; isDraggingMap = false; autoZoomEnabled = false;
         pinchStartDist = Math.max(12, getPinchDistance()); pinchStartZoom = zoomLevel;
         return;
       }
       const now = performance.now();
       if (now - lastTapTs > 40 && now - lastTapTs < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 36) {
-        zoomLevel = zoomLevel < 2.15 ? Math.min(2.6, +(zoomLevel + 0.45).toFixed(2)) : 1.72;
+        setManualZoom(zoomLevel < 2.4 ? zoomLevel + 0.55 : STOPPED_AUTO_ZOOM);
         panOffsetPx = { x: 0, y: 0 }; lastTapTs = 0;
       } else { lastTapTs = now; lastTapX = e.clientX; lastTapY = e.clientY; }
       lockedAxis = null; gestureMode = "NONE"; isDraggingMap = true;
@@ -1193,9 +1314,9 @@
       if (!activePointers.has(e.pointerId)) return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePointers.size >= 2) {
-        gestureMode = "PINCH";
+        gestureMode = "PINCH"; autoZoomEnabled = false;
         const d = getPinchDistance();
-        if (pinchStartDist > 10 && d > 10) zoomLevel = Math.max(0.5, Math.min(2.5, +(pinchStartZoom * (d / pinchStartDist)).toFixed(2)));
+        if (pinchStartDist > 10 && d > 10) zoomLevel = Math.max(0.5, Math.min(MAX_MANUAL_ZOOM, +(pinchStartZoom * (d / pinchStartDist)).toFixed(2)));
         return;
       }
       if (!isDraggingMap) return;
@@ -1207,7 +1328,6 @@
         dragStart = { x: e.clientX, y: e.clientY };
         dragBase = { yaw: viewYawDeg, px: 0, py: 0 };
         panOffsetPx = { x: 0, y: 0 };
-        $("btn-center")?.classList.remove("active");
       }
       viewYawDeg = Math.round(((dragBase.yaw + (e.clientX - dragStart.x) * 0.45) % 360 + 360) % 360);
     });
@@ -1228,8 +1348,7 @@
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault(); panOffsetPx = { x: 0, y: 0 };
       if (e.shiftKey) viewYawDeg = Math.round(((viewYawDeg + (e.deltaY < 0 ? -12 : 12)) % 360 + 360) % 360);
-      else zoomLevel = Math.max(0.5, Math.min(2.5, +(zoomLevel + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
-      $("btn-center")?.classList.remove("active");
+      else setManualZoom(zoomLevel + (e.deltaY < 0 ? 0.22 : -0.22));
     }, { passive: false });
 
     function drawCoupe(cx, cy, _headingDeg, now = 0) {
@@ -1260,6 +1379,7 @@
     }
 
     let lastFrameTs = performance.now();
+    let effectiveSpeedMph = 0;
     function frame(now) {
       hudMountState.loopRunning = true;
       hudMountState.lastFrameTs = now;
@@ -1304,6 +1424,21 @@
           const sampled = sampleRouteAtDistance(routeDistanceM);
           centerLon = sampled.lon; centerLat = sampled.lat; carHeading = sampled.heading;
         }
+      }
+
+      if (demoOn) {
+        effectiveSpeedMph = lastTelemetryMph;
+      } else if (routeSimActive) {
+        effectiveSpeedMph = 52;
+      } else if (liveGps.active && typeof liveGps.speedMph === "number" && !Number.isNaN(liveGps.speedMph)) {
+        effectiveSpeedMph = Math.max(0, liveGps.speedMph);
+      } else {
+        effectiveSpeedMph = Math.max(0, lastTelemetryMph);
+      }
+
+      if (autoZoomEnabled) {
+        const targetZoom = computeSpeedAutoZoom(effectiveSpeedMph);
+        zoomLevel += (targetZoom - zoomLevel) * Math.min(1, dtSec * 5.5);
       }
 
       const zFloat = Math.max(3, Math.min(18, 14.45 + Math.log2(Math.max(0.25, zoomLevel))));
@@ -1469,8 +1604,8 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=64", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v64)"); })
+        navigator.serviceWorker.register("./sw.js?v=66", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v66)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1596,10 +1731,12 @@
       bind("btn-search", () => { if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open"); else openSheet(true); });
       bind("aa-close", () => $("aa-sheet")?.classList.remove("open"));
       window.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { $("aa-sheet")?.classList.remove("open"); closeOverlays(); } });
-      bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); });
-      bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); });
+      bind("btn-zoom-in", () => { setManualZoom(zoomLevel + 0.35); });
+      bind("btn-zoom-out", () => { setManualZoom(zoomLevel - 0.35); });
       bind("btn-center", () => {
-        zoomLevel = 1.72; panOffsetPx = { x: 0, y: 0 }; viewYawDeg = 0; routeSimActive = false;
+        autoZoomEnabled = true;
+        zoomLevel = computeSpeedAutoZoom(effectiveSpeedMph);
+        panOffsetPx = { x: 0, y: 0 }; viewYawDeg = 0; routeSimActive = false;
         $("aa-sim-route").textContent = "Sim Drive"; $("btn-center")?.classList.add("active");
       });
       bind("btn-poi", async () => {
@@ -1627,9 +1764,9 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v64",
+      version: "v66",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
-      camera: { zoomLevel, viewYawDeg, mapNightMode, gestureMode, lockedAxis },
+      camera: { zoomLevel, autoZoomEnabled, effectiveSpeedMph, viewYawDeg, mapNightMode, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
       routeActive: Boolean(activeRoute),
       activeMediaApp,
