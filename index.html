@@ -410,7 +410,7 @@
 
     function syncSettings() {
       const live = obd.lastPacketTs && (performance.now() - obd.lastPacketTs <= 1500);
-      setTxt($("set-ble-state"), obd.connected ? "LIVE" : "RETRY");
+      setTxt($("set-ble-state"), obd.connecting ? "BUSY" : (obd.connected ? "LIVE" : "RETRY"));
       setTxt($("set-torque-state"), obd.torqueTimer ? "ON" : "OFF");
       setTxt($("set-stealth-state"), stealthOn ? "ON" : "OFF");
       setTxt($("set-swap-state"), swapped ? "SWAPPED" : "STD");
@@ -500,15 +500,16 @@
     document.addEventListener("click", (e) => { if (!e.target.closest("#settings-menu, .btn-glove")) $("settings-menu").classList.remove("open"); });
 
     const toggle3dMode = () => { try { mapEngine.set3DEnabled(!is3dActive()); } catch (err) { log(`3D toggle err: ${err?.message || err}`); } finally { syncSettings(); } };
+    const triggerBle = () => { if (!obd.connecting) obd.connectBle(false); };
     $("btn-terrain").onclick = toggle3dMode; $("set-terrain").onclick = toggle3dMode;
-    $("btn-ble").onclick = () => obd.connectBle(false); $("set-ble").onclick = () => obd.connectBle(false);
-    $("set-batch").onclick = () => { obd.resetCapabilities(); log("PID capabilities reset & re-probing."); };
+    $("btn-ble").onclick = triggerBle; $("set-ble").onclick = triggerBle;
+    $("set-batch").onclick = () => { obd.resetCapabilities(true); log("PID capabilities reset & re-probing."); };
     $("set-torque").onclick = () => { obd.startTorqueBridge(); syncSettings(); };
     $("set-diag").onclick = () => { closeDrawers(); $("diag-drawer").classList.add("open"); };
     $("set-perms").onclick = () => { closeDrawers(); $("perm-drawer").classList.add("open"); };
     $("set-log").onclick = () => { closeDrawers(); $("drawer").classList.add("open"); };
-    $("btn-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
-    $("set-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
+    const toggleStealth = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
+    $("btn-stealth").onclick = toggleStealth; $("set-stealth").onclick = toggleStealth;
     $("set-swap").onclick = () => swapColumnsAnimated("toggle");
     $("set-audio").onclick = () => { obd.audioEnabled = !obd.audioEnabled; localStorage.setItem("bk2_audio", obd.audioEnabled ? "1" : "0"); syncSettings(); };
     $("set-zoom").onclick = () => { mapEngine.manualZoom = mapEngine.manualZoom == null ? 17.5 : null; syncSettings(); };
