@@ -1,12 +1,12 @@
 {
   "name": "BK2 Genesis Coupe 380GT HUD",
   "short_name": "BK2 HUD",
-  "start_url": "./index.html?v=68",
+  "start_url": "./index.html?v=77",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#060b14",
-  "theme_color": "#060b14",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "./icon-192.png",
