@@ -1,1 +1,242 @@
-map
+export class MapEngine {
+  constructor({ hostId, canvasId, wrapId, onStatus, onRouteInfo, onSurfaceAlerts, onLog }) {
+    this.host = document.getElementById(hostId);
+    this.canvas = document.getElementById(canvasId);
+    this.wrap = document.getElementById(wrapId);
+    this.onStatus = onStatus;
+    this.onRouteInfo = onRouteInfo;
+    this.onSurfaceAlerts = onSurfaceAlerts;
+    this.onLog = onLog;
+
+    this.defaultCenter = [-111.9999, 41.1744];
+    this.coords = [...this.defaultCenter];
+    this.heading = 0;
+    this.mph = 0;
+    this.terrainEnabled = true;
+    this.autoFollow = true;
+    this.manualZoom = null;
+    this.userLocked2D = false;
+    this.mode = "3d";
+    this.routeCoords = [];
+    this.routeGeo = null;
+    this.simTimer = null;
+    this.simIdx = 0;
+    this.ambientF = 68;
+    this.dewPointF = null;
+    this.precipRisk = false;
+    this.map = null;
+    this.marker = null;
+
+    this.init3D();
+    this.startGps();
+    this.startWeatherPoll();
+    this.startHealthWatchdog();
+    window.addEventListener("online", () => this.evaluateMode());
+    window.addEventListener("offline", () => this.switchTo2D("OFFLINE"));
+  }
+
+  init3D() {
+    if (!window.maplibregl || this.userLocked2D) { this.switchTo2D("NO WEBGL"); return; }
+    try {
+      this.map = new maplibregl.Map({
+        container: this.host.id,
+        style: "https://tiles.openfreemap.org/styles/dark",
+        center: this.coords, zoom: 17.5, pitch: 62, bearing: 0, antialias: true
+      });
+      const puck = document.createElement("div"); puck.className = "car-puck-3d";
+      this.marker = new maplibregl.Marker({ element: puck }).setLngLat(this.coords).addTo(this.map);
+
+      this.map.on("load", () => {
+        this.applyLayers();
+        this.applyCamera();
+        if (!this.userLocked2D && navigator.onLine !== false) this.switchTo3D("3D · 62°");
+      });
+      this.map.on("error", () => {
+        if (navigator.onLine === false) this.switchTo2D("OFFLINE 2D");
+      });
+      this.host.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        this.switchTo2D("CTX LOST");
+      }, false);
+    } catch (e) {
+      this.onLog?.(`MapLibre fallback: ${e.message}`);
+      this.switchTo2D("2D FALLBACK");
+    }
+  }
+
+  applyLayers() {
+    if (!this.map) return;
+    if (!this.map.getSource("terrarium")) {
+      this.map.addSource("terrarium", {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        encoding: "terrarium", tileSize: 256, maxzoom: 15
+      });
+    }
+    this.map.setTerrain(this.terrainEnabled ? { source: "terrarium", exaggeration: 1.25 } : null);
+    if (this.map.getSource("openmaptiles") && !this.map.getLayer("3d-buildings")) {
+      this.map.addLayer({
+        id: "3d-buildings", source: "openmaptiles", "source-layer": "building",
+        type: "fill-extrusion", minzoom: 15,
+        paint: { "fill-extrusion-color": "#2a2d34", "fill-extrusion-height": ["coalesce", ["get", "render_height"], 10], "fill-extrusion-opacity": 0.85 }
+      });
+    }
+    if (!this.map.getSource("route-line")) {
+      this.map.addSource("route-line", { type: "geojson", data: this.routeGeo || { type: "FeatureCollection", features: [] } });
+      this.map.addLayer({ id: "route-line-layer", type: "line", source: "route-line", paint: { "line-color": "#3b82f6", "line-width": 8, "line-opacity": 0.92 } });
+    }
+  }
+
+  switchTo2D(reason) {
+    this.mode = "2d";
+    this.wrap.classList.add("mode-2d");
+    this.onStatus?.(`2D FALLBACK · ${reason}`);
+    this.draw2D();
+  }
+
+  switchTo3D(label = "3D · 62°") {
+    if (this.userLocked2D || !this.map) return;
+    this.mode = "3d";
+    this.wrap.classList.remove("mode-2d");
+    this.onStatus?.(label);
+    this.map.resize();
+    this.applyCamera();
+  }
+
+  evaluateMode() {
+    if (this.userLocked2D) { this.switchTo2D("LOCKED"); return; }
+    if (navigator.onLine === false) { this.switchTo2D("OFFLINE"); return; }
+    if (!this.map) this.init3D();
+    else this.switchTo3D("3D · 62°");
+  }
+
+  startHealthWatchdog() {
+    setInterval(() => {
+      if (this.mode === "2d" && !this.userLocked2D && navigator.onLine !== false) this.evaluateMode();
+      if (this.mode === "2d") this.draw2D();
+    }, 5000);
+  }
+
+  computeZoom() {
+    if (this.manualZoom !== null) return this.manualZoom;
+    if (this.mph < 25) return 18.0;
+    if (this.mph < 45) return 17.0;
+    if (this.mph < 60) return 16.2;
+    return 15.5;
+  }
+
+  applyCamera() {
+    this.marker?.setLngLat(this.coords);
+    if (this.map && this.mode === "3d" && this.autoFollow) {
+      const topPad = Math.round((this.host.clientHeight || 500) * 0.42);
+      this.map.easeTo({
+        center: this.coords, zoom: this.computeZoom(), pitch: 62, bearing: this.heading,
+        padding: { top: topPad, bottom: 0, left: 0, right: 0 }, duration: 700, easing: (t) => t
+      });
+    }
+    this.draw2D();
+  }
+
+  setTelemetry(mph, ambientF) {
+    this.mph = Math.max(0, Number(mph || 0));
+    if (typeof ambientF === "number" && !Number.isNaN(ambientF)) this.ambientF = ambientF;
+    this.emitSurfaceAlerts();
+    if (this.mode === "3d" && this.autoFollow) this.applyCamera();
+    else this.draw2D();
+  }
+
+  startGps() {
+    if (!("geolocation" in navigator)) return;
+    navigator.geolocation.watchPosition((pos) => {
+      this.coords = [pos.coords.longitude, pos.coords.latitude];
+      if (typeof pos.coords.heading === "number" && !Number.isNaN(pos.coords.heading)) this.heading = pos.coords.heading;
+      if (typeof pos.coords.speed === "number" && !Number.isNaN(pos.coords.speed)) this.mph = pos.coords.speed * 2.23694;
+      this.applyCamera();
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 1000 });
+  }
+
+  async pollWeather() {
+    if (navigator.onLine === false) return;
+    try {
+      const [lon, lat] = this.coords;
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,dew_point_2m,precipitation&temperature_unit=fahrenheit`);
+      const j = await r.json();
+      if (typeof j?.current?.dew_point_2m === "number") this.dewPointF = j.current.dew_point_2m;
+      if (typeof j?.current?.temperature_2m === "number" && this.mph === 0) this.ambientF = j.current.temperature_2m;
+      this.precipRisk = Number(j?.current?.precipitation || 0) > 0.1;
+      this.emitSurfaceAlerts();
+    } catch {}
+  }
+
+  startWeatherPoll() { this.pollWeather(); setInterval(() => this.pollWeather(), 300000); }
+
+  emitSurfaceAlerts() {
+    const spread = typeof this.dewPointF === "number" ? Math.abs(this.ambientF - this.dewPointF) : null;
+    const ice = this.ambientF <= 34 || (this.ambientF <= 38 && spread !== null && spread <= 4) || this.precipRisk;
+    this.onSurfaceAlerts?.({ ice, ambientF: this.ambientF });
+  }
+
+  async searchPlaces(q) {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`);
+    return r.json();
+  }
+
+  async buildRoute(destLon, destLat, name) {
+    const [oLon, oLat] = this.coords;
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${oLon},${oLat};${destLon},${destLat}?overview=full&geometries=geojson`);
+    const j = await r.json(), route = j?.routes?.[0]; if (!route) return;
+    this.routeCoords = route.geometry.coordinates;
+    this.routeGeo = { type: "Feature", geometry: route.geometry };
+    this.map?.getSource("route-line")?.setData(this.routeGeo);
+    const miles = (route.distance / 1609.344).toFixed(1);
+    const mins = Math.max(1, Math.round(route.duration / 60));
+    const eta = new Date(Date.now() + route.duration * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    this.onRouteInfo?.({ name, miles, mins, eta, maneuver: route.legs?.[0]?.steps?.[0]?.maneuver?.modifier || "straight" });
+    this.draw2D();
+  }
+
+  toggleSimDrive() {
+    if (this.simTimer) { clearInterval(this.simTimer); this.simTimer = null; return false; }
+    if (!this.routeCoords.length) return false;
+    this.simIdx = 0;
+    this.simTimer = setInterval(() => {
+      if (this.simIdx >= this.routeCoords.length - 1) { clearInterval(this.simTimer); this.simTimer = null; return; }
+      const p0 = this.routeCoords[this.simIdx], p1 = this.routeCoords[++this.simIdx];
+      this.coords = p0;
+      this.heading = (Math.atan2(p1[0] - p0[0], p1[1] - p0[1]) * 180 / Math.PI + 360) % 360;
+      this.mph = 56;
+      this.applyCamera();
+    }, 650);
+    return true;
+  }
+
+  clearRoute() {
+    if (this.simTimer) { clearInterval(this.simTimer); this.simTimer = null; }
+    this.routeCoords = []; this.routeGeo = null;
+    this.map?.getSource("route-line")?.setData({ type: "FeatureCollection", features: [] });
+    this.draw2D();
+  }
+
+  draw2D() {
+    const ctx = this.canvas.getContext("2d");
+    const w = this.canvas.width = this.canvas.clientWidth || 640;
+    const h = this.canvas.height = this.canvas.clientHeight || 360;
+    ctx.fillStyle = "#0b0c0e"; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(147,197,253,0.12)"; ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+    const cx = w * 0.5, cy = h * 0.72;
+    if (this.routeCoords.length > 1) {
+      ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 6; ctx.beginPath();
+      this.routeCoords.slice(this.simIdx, this.simIdx + 80).forEach(([lon, lat], i) => {
+        const dx = (lon - this.coords[0]) * 90000, dy = -(lat - this.coords[1]) * 111000;
+        const px = cx + dx, py = cy + dy;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#00d2ff"; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#D0D4DC"; ctx.lineWidth = 3; ctx.stroke();
+  }
+}
