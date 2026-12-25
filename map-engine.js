@@ -44,6 +44,23 @@ export class MapEngine {
     });
   }
 
+  createCoupePuck() {
+    const puck = document.createElement("div");
+    puck.className = "car-puck-3d";
+    puck.innerHTML = `
+      <svg viewBox="0 0 64 80" aria-hidden="true">
+        <rect x="14" y="8" width="36" height="64" rx="14" fill="#c7d0dc" stroke="#0b0f17" stroke-width="2.5"/>
+        <path d="M18 24 Q32 18 46 24 L43 56 Q32 61 21 56 Z" fill="#182232" stroke="#93c5fd" stroke-width="1.2"/>
+        <rect x="22" y="31" width="20" height="18" rx="6" fill="#dce4ee" opacity="0.9"/>
+        <line x1="10" y1="34" x2="14" y2="34" stroke="#d0d4dc" stroke-width="3" stroke-linecap="round"/>
+        <line x1="50" y1="34" x2="54" y2="34" stroke="#d0d4dc" stroke-width="3" stroke-linecap="round"/>
+        <rect x="16" y="9" width="9" height="4" rx="1.5" fill="#e0f2fe"/>
+        <rect x="39" y="9" width="9" height="4" rx="1.5" fill="#e0f2fe"/>
+        <rect x="16" y="67" width="32" height="3.5" rx="1.5" fill="#ef4444"/>
+      </svg>`;
+    return puck;
+  }
+
   init3D() {
     clearTimeout(this.loadTimeout);
     if (!window.maplibregl || this.userLocked2D) {
@@ -62,9 +79,10 @@ export class MapEngine {
         antialias: true
       });
 
-      const puck = document.createElement("div");
-      puck.className = "car-puck-3d";
-      this.marker = new maplibregl.Marker({ element: puck }).setLngLat(this.coords).addTo(this.map);
+      const puck = this.createCoupePuck();
+      this.marker = new maplibregl.Marker({ element: puck, rotationAlignment: "map" })
+        .setLngLat(this.coords)
+        .addTo(this.map);
 
       this.loadTimeout = setTimeout(() => {
         if (!this.userLocked2D && this.mode === "3d") {
@@ -191,7 +209,12 @@ export class MapEngine {
   }
 
   applyCamera() {
-    this.marker?.setLngLat(this.coords);
+    if (this.marker) {
+      this.marker.setLngLat(this.coords);
+      if (typeof this.marker.setRotation === "function") {
+        this.marker.setRotation(this.heading);
+      }
+    }
     if (this.map && this.mode === "3d" && this.autoFollow) {
       const topPad = Math.round((this.host.clientHeight || 500) * 0.42);
       this.map.easeTo({
@@ -340,7 +363,24 @@ export class MapEngine {
     this.draw2D();
   }
 
+  drawRoundedRect(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
   draw2D() {
+    if (!this.canvas) return;
     const ctx = this.canvas.getContext("2d");
     if (!ctx) return;
     const w = this.canvas.width = this.canvas.clientWidth || 640;
@@ -371,12 +411,23 @@ export class MapEngine {
       ctx.stroke();
     }
 
-    ctx.fillStyle = "#00d2ff";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((this.heading * Math.PI) / 180);
+    ctx.fillStyle = "#c7d0dc";
+    ctx.strokeStyle = "#0b0f17";
+    ctx.lineWidth = 2;
+    this.drawRoundedRect(ctx, -16, -28, 32, 56, 11);
     ctx.fill();
-    ctx.strokeStyle = "#D0D4DC";
-    ctx.lineWidth = 3;
     ctx.stroke();
+    ctx.fillStyle = "#182232";
+    this.drawRoundedRect(ctx, -11, -15, 22, 28, 6);
+    ctx.fill();
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillRect(-12, -26, 7, 3);
+    ctx.fillRect(5, -26, 7, 3);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(-11, 24, 22, 3);
+    ctx.restore();
   }
 }
