@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=77" />
+  <link rel="manifest" href="./manifest.json?v=78" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v77</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v78</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=77" />
+  <link rel="stylesheet" href="./hud.css?v=78" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -216,8 +216,8 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine, DTC_DICT } from "./obd-engine.js?v=77";
-    import { MapEngine } from "./map-engine.js?v=77";
+    import { ObdEngine } from "./obd-engine.js?v=78";
+    import { MapEngine } from "./map-engine.js?v=78";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -252,8 +252,8 @@
         $("route-bar").classList.add("active"); setTxt($("route-summary"), `${name} · ${miles} mi`);
       },
       onSurfaceAlerts: ({ ice }) => {
-        $("hz-ice").classList.toggle("show", ice);
-        $("card-wx-pill").classList.toggle("alert-ice", ice);
+        $("hz-ice").classList.toggle("show", Boolean(ice));
+        $("card-wx-pill").classList.toggle("alert-ice", Boolean(ice));
         setTxt($("card-wx-val"), ice ? "ICE" : "DRY");
       },
       onLog: log
@@ -280,7 +280,7 @@
         $("warn-banner").classList.toggle("show", f.coolantAlert);
         setTxt($("coolant-state"), f.coolantAlert ? "OVERHEAT LOCK" : "NORMAL");
         if (typeof f.rttMs === "number") setTxt($("map-status-pill"), `${mapEngine.mode.toUpperCase()} · ${f.rttMs}ms`);
-        mapEngine.setTelemetry(f.mph, f.ambientF ?? f.iatF);
+        mapEngine.setTelemetry(f.mph, f.ambientF ?? f.iatF, true);
 
         const sp = $("spark"), ctx = sp.getContext("2d");
         ctx.clearRect(0, 0, sp.width, sp.height); ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2; ctx.beginPath();
@@ -395,7 +395,7 @@
     };
     $("btn-demo").onclick = $("set-demo").onclick = toggleDemo;
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=77", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=78", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
