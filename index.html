@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=78" />
+  <link rel="manifest" href="./manifest.json?v=79" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v78</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v79</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=78" />
+  <link rel="stylesheet" href="./hud.css?v=79" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -216,8 +216,8 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=78";
-    import { MapEngine } from "./map-engine.js?v=78";
+    import { ObdEngine } from "./obd-engine.js?v=79";
+    import { MapEngine } from "./map-engine.js?v=79";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -227,6 +227,7 @@
 
     let stealthOn = localStorage.getItem("bk2_stealth") === "1";
     let swapped = localStorage.getItem("bk2_swapped") === "1";
+    let isSwapping = false;
     let demoTimer = null, demoTick = 0, wakeLock = null, clearArmed = false;
 
     const relayInput = $("np-relay-url");
@@ -309,6 +310,61 @@
     }
     syncSettings();
 
+    function swapColumnsAnimated(dir = "toggle") {
+      if (isSwapping) return;
+      const nextSwapped = dir === "toggle" ? !swapped : dir === "right";
+      if (nextSwapped === swapped && dir !== "toggle") return;
+      isSwapping = true;
+
+      const left = $("col-left"), right = $("col-right");
+      const outL = nextSwapped ? "col-swap-out-right" : "col-swap-out-left";
+      const outR = nextSwapped ? "col-swap-out-left" : "col-swap-out-right";
+      const inL = nextSwapped ? "col-swap-in-from-right" : "col-swap-in-from-left";
+      const inR = nextSwapped ? "col-swap-in-from-left" : "col-swap-in-from-right";
+
+      left.classList.add(outL);
+      right.classList.add(outR);
+
+      setTimeout(() => {
+        swapped = nextSwapped;
+        localStorage.setItem("bk2_swapped", swapped ? "1" : "0");
+        syncSettings();
+
+        left.classList.remove(outL);
+        right.classList.remove(outR);
+        left.classList.add(inL);
+        right.classList.add(inR);
+
+        setTimeout(() => {
+          left.classList.remove(inL);
+          right.classList.remove(inR);
+          isSwapping = false;
+        }, 420);
+      }, 210);
+    }
+
+    function attachColumnSwipe(el) {
+      let startX = 0, startY = 0, tracking = false;
+      el.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button, input, .media-card")) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        tracking = true;
+      });
+      el.addEventListener("pointerup", (e) => {
+        if (!tracking) return;
+        tracking = false;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          swapColumnsAnimated(dx > 0 ? "right" : "left");
+        }
+      });
+      el.addEventListener("pointercancel", () => { tracking = false; });
+    }
+    attachColumnSwipe($("col-left"));
+    attachColumnSwipe($("col-right"));
+
     setInterval(() => {
       if (!obd.lastPacketTs || performance.now() - obd.lastPacketTs > 1500) {
         $("obd-pill").textContent = "OBD LOST"; $("obd-pill").className = "pill lost";
@@ -337,7 +393,7 @@
     $("set-perms").onclick = () => { closeDrawers(); $("perm-drawer").classList.add("open"); };
     $("set-log").onclick = () => { closeDrawers(); $("drawer").classList.add("open"); };
     $("btn-stealth").onclick = $("set-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
-    $("set-swap").onclick = () => { swapped = !swapped; localStorage.setItem("bk2_swapped", swapped ? "1" : "0"); syncSettings(); };
+    $("set-swap").onclick = () => swapColumnsAnimated("toggle");
     $("set-audio").onclick = () => { obd.audioEnabled = !obd.audioEnabled; localStorage.setItem("bk2_audio", obd.audioEnabled ? "1" : "0"); syncSettings(); };
     $("btn-terrain").onclick = $("set-terrain").onclick = () => { mapEngine.terrainEnabled = !mapEngine.terrainEnabled; $("btn-terrain").classList.toggle("active", mapEngine.terrainEnabled); mapEngine.applyLayers(); syncSettings(); };
     $("set-map-fallback").onclick = () => { mapEngine.userLocked2D = !mapEngine.userLocked2D; mapEngine.evaluateMode(); syncSettings(); };
@@ -395,7 +451,7 @@
     };
     $("btn-demo").onclick = $("set-demo").onclick = toggleDemo;
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=78", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=79", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
