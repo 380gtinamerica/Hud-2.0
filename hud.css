@@ -104,7 +104,21 @@ canvas#spark { width: 100%; height: 30px; display: block; margin-top: 3px; }
 .map-wrap.mode-2d #maplibre-host { opacity: 0; pointer-events: none; }
 .map-wrap.mode-2d #map-2d-fallback { display: block; }
 .map-horizon-fade { position: absolute; left: 0; right: 0; top: 0; height: 20%; z-index: 4; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,0.94) 0%, rgba(11,12,14,0.42) 60%, rgba(0,0,0,0) 100%); }
-.car-puck-3d { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e0f2fe, #00d2ff 60%, #0284c7); border: 3px solid #D0D4DC; box-shadow: 0 0 18px rgba(0, 210, 255, 0.9); }
+
+.car-puck-3d {
+  width: 56px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 12px rgba(59, 130, 246, 0.75));
+  pointer-events: none;
+}
+.car-puck-3d svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
 
 .hud-overlay-top { position: absolute; left: 10px; top: 10px; right: 82px; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
 .hazard-stack { display: flex; gap: 5px; flex-wrap: wrap; }
