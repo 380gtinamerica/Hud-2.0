@@ -204,7 +204,8 @@ export class ObdEngine {
     if (this.torqueTimer) return;
     this.torqueTimer = setInterval(async () => {
       try {
-        const r = await fetch(this.torqueUrl, { signal: AbortSignal.timeout(800) });
+        const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(800) : undefined;
+        const r = await fetch(this.torqueUrl, { signal });
         if (!r.ok) return;
         const j = await r.json();
         this.ingest({
