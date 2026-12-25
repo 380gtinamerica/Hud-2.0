@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=82" />
+  <link rel="manifest" href="./manifest.json?v=84" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v82</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v84</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=82" />
+  <link rel="stylesheet" href="./hud.css?v=84" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -93,7 +93,7 @@
         <div id="warn-banner" class="warn-banner">HIGH COOLANT TEMP (225°F TRIP / 218°F CLEAR)</div>
         <div class="map-rail">
           <button id="btn-search" class="map-btn" type="button">SRCH</button>
-          <button id="btn-terrain" class="map-btn active" type="button">3D/TER</button>
+          <button id="btn-terrain" class="map-btn active" type="button">3D/2D</button>
           <button id="btn-zoom-in" class="map-btn" type="button">Z+</button>
           <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
           <button id="btn-center" class="map-btn active" type="button">CTR</button>
@@ -168,8 +168,7 @@
     </div>
     <div class="settings-group">
       <div class="settings-group-title">3. 3D Navigation</div>
-      <button id="set-terrain" class="settings-item" type="button"><span>3D Buildings &amp; Terrain</span><span id="set-terrain-state" class="label">ON</span></button>
-      <button id="set-map-fallback" class="settings-item" type="button"><span>Map Engine (3D Auto / 2D Lock)</span><span id="set-map-mode-state" class="label">3D AUTO</span></button>
+      <button id="set-terrain" class="settings-item" type="button"><span>3D View (On / 2D Streets)</span><span id="set-terrain-state" class="label">3D ON</span></button>
       <button id="set-zoom" class="settings-item" type="button"><span>Speed-Sensitive Zoom</span><span id="set-zoom-state" class="label">AUTO</span></button>
     </div>
     <div class="settings-group">
@@ -216,8 +215,8 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=82";
-    import { MapEngine } from "./map-engine.js?v=82";
+    import { ObdEngine } from "./obd-engine.js?v=84";
+    import { MapEngine } from "./map-engine.js?v=84";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -321,6 +320,8 @@
       }
     });
 
+    const is3dActive = () => !mapEngine.userLocked2D && mapEngine.terrainEnabled;
+
     function syncSettings() {
       const live = obd.lastPacketTs && (performance.now() - obd.lastPacketTs <= 1500);
       setTxt($("set-ble-state"), obd.connected ? "LIVE" : "RETRY");
@@ -330,15 +331,14 @@
       setTxt($("set-stealth-state"), stealthOn ? "ON" : "OFF");
       setTxt($("set-swap-state"), swapped ? "SWAPPED" : "STD");
       setTxt($("set-audio-state"), obd.audioEnabled ? "ON" : "MUTED");
-      setTxt($("set-terrain-state"), mapEngine.terrainEnabled ? "ON" : "FLAT");
-      setTxt($("set-map-mode-state"), mapEngine.userLocked2D ? "2D LOCK" : "3D AUTO");
+      setTxt($("set-terrain-state"), is3dActive() ? "3D ON" : "2D");
       setTxt($("set-zoom-state"), mapEngine.manualZoom == null ? "AUTO" : "LOCKED");
       setTxt($("set-demo-state"), demoTimer ? "ON" : "OFF");
       setTxt($("set-watchdog-state"), live ? "LIVE" : "LOST");
       document.body.classList.toggle("stealth-mode", stealthOn);
       $("btn-stealth").classList.toggle("active", stealthOn);
       $("hud-grid").classList.toggle("swapped", swapped);
-      $("btn-terrain").classList.toggle("active", !mapEngine.userLocked2D && mapEngine.terrainEnabled);
+      $("btn-terrain").classList.toggle("active", is3dActive());
     }
     syncSettings();
 
@@ -376,44 +376,29 @@
     }
 
     function attachColumnSwipe(el) {
-      let startX = 0, startY = 0, pointerId = null, tracking = false, fired = false, captured = false;
-      const release = () => {
-        if (captured && pointerId !== null) {
-          try { el.releasePointerCapture(pointerId); } catch {}
-        }
-        tracking = false;
-        fired = false;
-        captured = false;
-        pointerId = null;
+      let startX = 0, startY = 0, tracking = false, fired = false;
+      const onStart = (x, y, target) => {
+        if (target?.closest?.("button, input, .media-card")) return;
+        startX = x; startY = y; tracking = true; fired = false;
       };
-      el.addEventListener("pointerdown", (e) => {
-        if (e.target.closest("button, input, .media-card")) return;
-        startX = e.clientX;
-        startY = e.clientY;
-        pointerId = e.pointerId;
-        tracking = true;
-        fired = false;
-        captured = false;
-      });
-      el.addEventListener("pointermove", (e) => {
-        if (!tracking || fired || isSwapping || e.pointerId !== pointerId) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!captured && Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-          captured = true;
-          try { el.setPointerCapture(pointerId); } catch {}
-        }
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-          fired = true;
-          const dir = dx > 0 ? "right" : "left";
-          release();
+      const onMove = (x, y) => {
+        if (!tracking || fired || isSwapping) return;
+        const dx = x - startX, dy = y - startY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          fired = true; tracking = false;
           log(`Swipe swap: dx=${Math.round(dx)} dy=${Math.round(dy)}`);
-          swapColumnsAnimated(dir);
+          swapColumnsAnimated(dx > 0 ? "right" : "left");
         }
-      });
-      el.addEventListener("pointerup", release);
-      el.addEventListener("pointercancel", release);
-      el.addEventListener("lostpointercapture", release);
+      };
+      const onEnd = () => { tracking = false; fired = false; };
+      el.addEventListener("touchstart", (e) => { const t = e.touches?.[0]; if (t) onStart(t.clientX, t.clientY, e.target); }, { passive: true });
+      el.addEventListener("touchmove", (e) => { const t = e.touches?.[0]; if (t) onMove(t.clientX, t.clientY); }, { passive: true });
+      el.addEventListener("touchend", onEnd, { passive: true });
+      el.addEventListener("touchcancel", onEnd, { passive: true });
+      el.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") onStart(e.clientX, e.clientY, e.target); });
+      el.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") onMove(e.clientX, e.clientY); });
+      el.addEventListener("pointerup", onEnd);
+      el.addEventListener("pointercancel", onEnd);
     }
     attachColumnSwipe($("col-left"));
     attachColumnSwipe($("col-right"));
@@ -441,10 +426,7 @@
 
     const toggle3dMode = () => {
       try {
-        mapEngine.userLocked2D = !mapEngine.userLocked2D;
-        mapEngine.terrainEnabled = !mapEngine.userLocked2D;
-        mapEngine.evaluateMode();
-        mapEngine.applyLayers();
+        mapEngine.set3DEnabled(!is3dActive());
       } catch (err) {
         log(`3D toggle err: ${err?.message || err}`);
       } finally {
@@ -452,16 +434,7 @@
       }
     };
     $("btn-terrain").onclick = toggle3dMode;
-    $("set-terrain").onclick = () => {
-      try {
-        mapEngine.terrainEnabled = !mapEngine.terrainEnabled;
-        mapEngine.applyLayers();
-      } catch (err) {
-        log(`Terrain err: ${err?.message || err}`);
-      } finally {
-        syncSettings();
-      }
-    };
+    $("set-terrain").onclick = toggle3dMode;
 
     $("btn-ble").onclick = () => obd.connectBle(false);
     $("set-ble").onclick = () => obd.connectBle(false);
@@ -474,7 +447,6 @@
     $("set-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
     $("set-swap").onclick = () => swapColumnsAnimated("toggle");
     $("set-audio").onclick = () => { obd.audioEnabled = !obd.audioEnabled; localStorage.setItem("bk2_audio", obd.audioEnabled ? "1" : "0"); syncSettings(); };
-    $("set-map-fallback").onclick = () => { mapEngine.userLocked2D = !mapEngine.userLocked2D; mapEngine.evaluateMode(); syncSettings(); };
     $("set-zoom").onclick = () => { mapEngine.manualZoom = mapEngine.manualZoom == null ? 17.5 : null; syncSettings(); };
     $("btn-zoom-in").onclick = () => { mapEngine.manualZoom = Math.min(19, (mapEngine.map?.getZoom() || 17) + 0.6); mapEngine.applyCamera(); syncSettings(); };
     $("btn-zoom-out").onclick = () => { mapEngine.manualZoom = Math.max(12, (mapEngine.map?.getZoom() || 17) - 0.6); mapEngine.applyCamera(); syncSettings(); };
@@ -530,7 +502,7 @@
     $("btn-demo").onclick = () => toggleDemo();
     $("set-demo").onclick = () => toggleDemo();
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=82", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=84", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
