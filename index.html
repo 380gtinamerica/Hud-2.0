@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=58" />
+  <link rel="manifest" href="./manifest.json?v=60" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -311,7 +311,7 @@
                 <div id="media-thumb" class="media-thumb"></div>
                 <div class="media-meta">
                   <div id="media-title" class="media-title">No YTM Track</div>
-                  <div id="media-artist" class="media-artist">Bridge / Session Idle</div>
+                  <div id="media-artist" class="media-artist">Syncing YTM / Spotify...</div>
                 </div>
               </div>
             </div>
@@ -500,16 +500,17 @@
 
     <div class="perm-item">
       <div class="perm-top">
-        <span class="perm-name">YTM Media Access (OS Limit)</span>
-        <span class="perm-state warn">BRIDGE REQ</span>
+        <span class="perm-name">YTM &amp; Spotify Bridge</span>
+        <span class="perm-state warn">RETRY LOOP</span>
       </div>
-      <div class="perm-desc">Browsers cannot read Android MediaSession directly. Use 127.0.0.1:8765, MacroDroid/Tasker push, or push a mock track to test UI rendering.</div>
+      <div class="perm-desc">Browsers cannot host a local socket or read Android MediaSession directly. The HUD retries 127.0.0.1:8765 + in-app hooks until populated; toggle auto-mock only for UI testing.</div>
       <div style="display:flex; gap:5px;">
         <input id="mock-ytm-title" class="media-sync-input" type="text" value="Trigger" placeholder="Mock title" />
         <input id="mock-ytm-artist" class="media-sync-input" type="text" value="YTM Mock" placeholder="Mock artist" />
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button id="btn-test-ytm" class="btn active" type="button">Push Mock Track</button>
+        <button id="btn-toggle-automock" class="btn" type="button">AUTO-MOCK: OFF</button>
         <button id="btn-copy-hook" class="btn" type="button">Copy Hook Snippet</button>
         <button id="btn-run-media-tests" class="btn" type="button">Run Tests</button>
       </div>
@@ -728,9 +729,11 @@
       try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(timer); }
     }
 
-    // --- Self-checking Media Mode Orchestrator (v58, background-only sync) ---
-    const MEDIA_MODES = ["BRIDGE_HTTP", "BRIDGE_WS", "NATIVE_HOOK", "SESSION_CACHE", "MANUAL_HOLD"];
+    // --- Self-Healing Media Bridge & Retry-Until-Populated Engine (v60) ---
+    const MEDIA_MODES = ["BRIDGE_WS", "BRIDGE_HTTP", "NATIVE_HOOK", "SESSION_CACHE", "MANUAL_HOLD"];
     const MEDIA_STORAGE_KEY = "bk2_media_last_session_v1";
+    const MEDIA_PUSH_KEY = "bk2_media_bridge_push_v1";
+    const AUTO_MOCK_KEY = "bk2_media_auto_mock";
 
     function normalizeBridgeUrl(raw) {
       const fallback = "http://127.0.0.1:8765/media";
@@ -739,8 +742,15 @@
       try { return new URL(t).toString(); } catch { return fallback; }
     }
 
+    function detectMediaApp(state) {
+      const hay = `${state.source || ""} ${state.packageName || ""}`.toLowerCase();
+      if (hay.includes("spotify")) return "SPOTIFY";
+      if (hay.includes("ytm") || hay.includes("youtube.music")) return "YTM";
+      return "OTHER";
+    }
+
     const mediaState = {
-      title: "No YTM Track", artist: "Bridge / Session Idle", album: "", packageName: "",
+      title: "No YTM Track", artist: "Syncing YTM / Spotify...", album: "", packageName: "",
       source: "IDLE", playing: false, positionMs: 0, durationMs: 0, artworkUrl: "", updatedAt: 0
     };
 
@@ -749,7 +759,9 @@
       resolvedMode: "MANUAL_HOLD",
       manualModeOverride: "AUTO",
       lastProbeReason: "init",
-      lastBridgeStatus: "OFFLINE",
+      lastBridgeStatus: "RETRYING",
+      retryCount: 0,
+      populated: false,
       modes: Object.fromEntries(MEDIA_MODES.map((m) => [m, {
         ok: 0, fail: 0, streakFail: 0, latencyMs: 0, lastOkTs: 0, lastErr: "", backoffUntilTs: 0
       }]))
@@ -758,9 +770,25 @@
     let mediaBridgeUrl = normalizeBridgeUrl(localStorage.getItem("bk2_media_bridge_url"));
     if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl;
 
+    let autoMockEnabled = localStorage.getItem(AUTO_MOCK_KEY) === "1";
+    const AUTO_MOCK_TRACKS = [
+      { title: "Trigger", artist: "YouTube Music", packageName: "com.google.android.apps.youtube.music", playing: true, durationMs: 210000 },
+      { title: "Midnight Drive", artist: "Spotify", packageName: "com.spotify.music", playing: true, durationMs: 195000 }
+    ];
+    let autoMockIdx = 0;
+
+    function syncAutoMockUI() {
+      const btn = $("btn-toggle-automock");
+      if (!btn) return;
+      btn.textContent = autoMockEnabled ? "AUTO-MOCK: ON" : "AUTO-MOCK: OFF";
+      btn.classList.toggle("active", autoMockEnabled);
+    }
+    syncAutoMockUI();
+
     let mediaWs = null;
     let mediaWsConnecting = false;
     let mediaProbeInFlight = false;
+    let mediaPollTimer = null;
 
     function compactModeLabel(mode) {
       const map = { BRIDGE_HTTP: "HTTP", BRIDGE_WS: "WS", NATIVE_HOOK: "HOOK", SESSION_CACHE: "CACHE", MANUAL_HOLD: "HOLD" };
@@ -773,9 +801,13 @@
       return /^(https?:\/\/|data:image\/(png|jpeg|jpg|webp);base64,)/i.test(t) ? t : "";
     }
 
+    function isCardPopulated() {
+      return Boolean(mediaState.title && mediaState.title !== "No YTM Track");
+    }
+
     function persistMediaSession() {
       try {
-        if (mediaState.title && mediaState.title !== "No YTM Track") {
+        if (isCardPopulated()) {
           localStorage.setItem(MEDIA_STORAGE_KEY, JSON.stringify({ ...mediaState, savedAt: Date.now() }));
         }
       } catch {}
@@ -786,7 +818,7 @@
         const raw = localStorage.getItem(MEDIA_STORAGE_KEY);
         if (!raw) return false;
         const saved = JSON.parse(raw);
-        if (!saved?.title) return false;
+        if (!saved?.title || saved.title === "No YTM Track") return false;
         Object.assign(mediaState, {
           title: saved.title,
           artist: saved.artist || "Cached Session",
@@ -794,11 +826,12 @@
           packageName: saved.packageName || "",
           source: saved.source || "CACHE",
           playing: Boolean(saved.playing),
-          positionMs: Number(saved.positionMs) || 0,
-          durationMs: Number(saved.durationMs) || 0,
+          positionMs: Math.max(0, Number(saved.positionMs) || 0),
+          durationMs: Math.max(0, Number(saved.durationMs) || 0),
           artworkUrl: sanitizeArtworkUrl(saved.artworkUrl || ""),
           updatedAt: Number(saved.savedAt) || Date.now()
         });
+        mediaHealth.populated = true;
         recordModeSuccess("SESSION_CACHE", 0);
         return true;
       } catch { return false; }
@@ -807,15 +840,19 @@
     function recordModeSuccess(mode, latencyMs = 0) {
       const m = mediaHealth.modes[mode];
       if (!m) return;
-      m.ok++; m.streakFail = 0; m.latencyMs = Math.round(latencyMs); m.lastOkTs = Date.now(); m.lastErr = ""; m.backoffUntilTs = 0;
+      m.ok++; m.streakFail = 0; m.latencyMs = Math.round(latencyMs);
+      m.lastOkTs = Date.now(); m.lastErr = ""; m.backoffUntilTs = 0;
       mediaHealth.resolvedMode = mode;
     }
 
-    function recordModeFailure(mode, errMsg, baseBackoffMs = 6000) {
+    function recordModeFailure(mode, errMsg, baseBackoffMs = 4500) {
       const m = mediaHealth.modes[mode];
       if (!m) return;
-      m.fail++; m.streakFail++; m.lastErr = String(errMsg || "error").slice(0, 80);
-      m.backoffUntilTs = Date.now() + baseBackoffMs * Math.pow(1.6, Math.min(5, m.streakFail) - 1);
+      m.fail++; m.streakFail++;
+      m.lastErr = String(errMsg || "error").slice(0, 80);
+      const capMs = isCardPopulated() ? 18000 : 2500;
+      const delay = Math.min(capMs, baseBackoffMs * Math.pow(1.4, Math.min(4, m.streakFail) - 1));
+      m.backoffUntilTs = Date.now() + delay;
     }
 
     function isModeAvailable(mode, now = Date.now()) {
@@ -823,19 +860,32 @@
       if (!m) return false;
       if (mode === "BRIDGE_HTTP" || mode === "BRIDGE_WS") return Boolean(mediaBridgeUrl) && now >= m.backoffUntilTs;
       if (mode === "NATIVE_HOOK") return Boolean(window.AndroidMediaBridge) || (mediaState.updatedAt > 0 && (now - mediaState.updatedAt) < 120000);
-      if (mode === "SESSION_CACHE") return mediaState.title !== "No YTM Track";
+      if (mode === "SESSION_CACHE") return isCardPopulated();
       return true;
+    }
+
+    function syncMediaSessionMetadata() {
+      if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+      try {
+        if (!isCardPopulated()) return;
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: mediaState.title,
+          artist: mediaState.artist || mediaState.source,
+          album: mediaState.album || "BK2 HUD",
+          artwork: mediaState.artworkUrl ? [{ src: mediaState.artworkUrl, sizes: "512x512", type: "image/png" }] : []
+        });
+        navigator.mediaSession.playbackState = mediaState.playing ? "playing" : "paused";
+      } catch {}
     }
 
     function renderMediaCard() {
       $("media-title").textContent = mediaState.title || "No YTM Track";
-      const sub = mediaState.artist || "Bridge / Session Idle";
+      const sub = mediaState.artist || (isCardPopulated() ? "" : "Syncing YTM / Spotify...");
       const ageSec = mediaState.updatedAt ? Math.round((Date.now() - mediaState.updatedAt) / 1000) : null;
-      const staleTag = (!mediaState.playing && ageSec !== null && ageSec > 45 && mediaState.title !== "No YTM Track")
-        ? ` · ${ageSec}s` : "";
+      const staleTag = (!mediaState.playing && ageSec !== null && ageSec > 45 && isCardPopulated()) ? ` · ${ageSec}s` : "";
       $("media-artist").textContent = (mediaState.album ? `${sub} · ${mediaState.album}` : sub) + staleTag;
 
-      const hasExternalFeed = mediaHealth.resolvedMode !== "MANUAL_HOLD" && mediaHealth.resolvedMode !== "SESSION_CACHE";
+      const hasExternalFeed = mediaHealth.resolvedMode === "BRIDGE_WS" || mediaHealth.resolvedMode === "BRIDGE_HTTP" || mediaHealth.resolvedMode === "NATIVE_HOOK";
       $("btn-media-play").textContent = mediaState.playing ? "⏸" : "▶";
       const art = sanitizeArtworkUrl(mediaState.artworkUrl);
       $("media-thumb").style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : `url("./icon-192.png")`;
@@ -848,16 +898,16 @@
         : (mediaState.playing ? 32 : 0);
       $("media-seek-fill").style.width = `${pct.toFixed(1)}%`;
 
-      const isYtm = /youtube\.music|ytm/i.test(mediaState.source + " " + mediaState.packageName);
-      const isSp = /spotify/i.test(mediaState.source + " " + mediaState.packageName);
-      $("btn-yt")?.classList.toggle("on", isYtm && hasExternalFeed && mediaState.playing);
-      $("btn-sp")?.classList.toggle("on", isSp && hasExternalFeed && mediaState.playing);
+      const app = detectMediaApp(mediaState);
+      $("btn-yt")?.classList.toggle("on", app === "YTM" && mediaState.playing && (hasExternalFeed || autoMockEnabled));
+      $("btn-sp")?.classList.toggle("on", app === "SPOTIFY" && mediaState.playing && (hasExternalFeed || autoMockEnabled));
+      syncMediaSessionMetadata();
     }
 
     function applyExternalMediaPayload(raw, originMode = "NATIVE_HOOK") {
       if (!raw || typeof raw !== "object") return false;
       const p = raw.type === "BK2_MEDIA_STATE" && raw.payload ? raw.payload : raw;
-      const pkg = String(p.packageName || p.package || "");
+      const pkg = String(p.packageName || p.package || "").trim();
       const title = String(p.title || p.track || "").trim();
       const artist = String(p.artist || "").trim();
       if (!title && !artist && p.playing === undefined && p.isPlaying === undefined) return false;
@@ -870,15 +920,30 @@
       mediaState.positionMs = Math.max(0, Number(p.positionMs ?? p.position ?? 0) || 0);
       mediaState.durationMs = Math.max(0, Number(p.durationMs ?? p.duration ?? 0) || 0);
       if (p.artworkUrl || p.artwork) mediaState.artworkUrl = sanitizeArtworkUrl(p.artworkUrl || p.artwork);
-      mediaState.source = /youtube\.music/i.test(pkg) ? "YTM"
-        : (/spotify/i.test(pkg) ? "SPOTIFY" : String(p.source || originMode).toUpperCase());
+      mediaState.source = /youtube\.music|ytm/i.test(pkg + " " + (p.source || "")) ? "YTM"
+        : (/spotify/i.test(pkg + " " + (p.source || "")) ? "SPOTIFY" : String(p.source || originMode).toUpperCase());
       mediaState.updatedAt = Date.now();
+      mediaHealth.populated = isCardPopulated();
       recordModeSuccess(originMode, 0);
       persistMediaSession();
       renderMediaCard();
       return true;
     }
+
+    let mediaChannel = null;
+    if ("BroadcastChannel" in window) {
+      try {
+        mediaChannel = new BroadcastChannel("bk2_ytm_bridge");
+        mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data, "NATIVE_HOOK");
+      } catch {}
+    }
+
     window.bk2UpdateMedia = (payload) => applyExternalMediaPayload(payload, "NATIVE_HOOK");
+    window.bk2BridgePush = (payload) => {
+      try { localStorage.setItem(MEDIA_PUSH_KEY, JSON.stringify({ ...payload, pushedAt: Date.now() })); } catch {}
+      try { mediaChannel?.postMessage({ type: "BK2_MEDIA_STATE", payload }); } catch {}
+      return applyExternalMediaPayload(payload, "NATIVE_HOOK");
+    };
 
     function ingestUrlMediaSeed() {
       try {
@@ -914,14 +979,27 @@
           if (ws.readyState !== WebSocket.OPEN) {
             try { ws.close(); } catch {}
             mediaWsConnecting = false;
-            recordModeFailure("BRIDGE_WS", "ws-timeout", 12000);
+            recordModeFailure("BRIDGE_WS", "ws-timeout", 4500);
           }
-        }, 2500);
-        ws.onopen = () => { clearTimeout(guard); mediaWsConnecting = false; recordModeSuccess("BRIDGE_WS", performance.now() - t0); renderMediaCard(); };
-        ws.onmessage = (ev) => { try { applyExternalMediaPayload(JSON.parse(ev.data), "BRIDGE_WS"); } catch {} };
-        ws.onerror = () => { clearTimeout(guard); mediaWsConnecting = false; recordModeFailure("BRIDGE_WS", "ws-error", 12000); };
-        ws.onclose = () => { clearTimeout(guard); mediaWsConnecting = false; if (mediaWs === ws) mediaWs = null; };
-      } catch (e) { mediaWsConnecting = false; recordModeFailure("BRIDGE_WS", e.message, 12000); }
+        }, 2200);
+        ws.onopen = () => {
+          clearTimeout(guard); mediaWsConnecting = false;
+          recordModeSuccess("BRIDGE_WS", performance.now() - t0);
+          mediaHealth.lastBridgeStatus = "LIVE";
+          renderMediaCard();
+        };
+        ws.onmessage = (ev) => {
+          try { applyExternalMediaPayload(JSON.parse(ev.data), "BRIDGE_WS"); } catch {}
+        };
+        ws.onerror = () => {
+          clearTimeout(guard); mediaWsConnecting = false;
+          recordModeFailure("BRIDGE_WS", "ws-error", 4500);
+        };
+        ws.onclose = () => {
+          clearTimeout(guard); mediaWsConnecting = false;
+          if (mediaWs === ws) mediaWs = null;
+        };
+      } catch (e) { mediaWsConnecting = false; recordModeFailure("BRIDGE_WS", e.message, 4500); }
     }
 
     async function probeBridgeHttp(manual = false) {
@@ -931,28 +1009,36 @@
       for (const url of candidates) {
         const t0 = performance.now();
         try {
-          const res = await fetchWithTimeout(url, { cache: "no-store", mode: "cors" }, 1800);
+          const res = await fetchWithTimeout(url, { cache: "no-store", mode: "cors" }, 1600);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          applyExternalMediaPayload(data?.media || data, "BRIDGE_HTTP");
+          const payload = data?.media || data;
+          const applied = applyExternalMediaPayload(payload, "BRIDGE_HTTP");
           const lat = Math.round(performance.now() - t0);
           mediaHealth.modes.BRIDGE_HTTP.latencyMs = lat;
           mediaHealth.lastBridgeStatus = "LIVE";
           mediaHealth.lastProbeReason = `http-ok (${lat}ms)`;
           if (manual) log(`Media bridge synced: ${mediaState.title}`);
-          return true;
+          return applied || isCardPopulated();
         } catch (e) {
-          recordModeFailure("BRIDGE_HTTP", e.message, 7000);
+          recordModeFailure("BRIDGE_HTTP", e.message, 4000);
           mediaHealth.lastBridgeStatus = "OFFLINE";
           mediaHealth.lastProbeReason = `http-fail: ${e.message}`;
         }
       }
-      if (manual) log(`Media bridge offline (${mediaHealth.modes.BRIDGE_HTTP.lastErr})`);
+      if (manual) log(`Media bridge retrying (${mediaHealth.modes.BRIDGE_HTTP.lastErr})`);
       return false;
     }
 
     function probeNativeHook() {
       try {
+        const pushedRaw = localStorage.getItem(MEDIA_PUSH_KEY);
+        if (pushedRaw) {
+          const pushed = JSON.parse(pushedRaw);
+          if (pushed && (Date.now() - Number(pushed.pushedAt || 0)) < 120000) {
+            applyExternalMediaPayload(pushed, "NATIVE_HOOK");
+          }
+        }
         if (window.AndroidMediaBridge?.getMediaState) {
           const raw = window.AndroidMediaBridge.getMediaState();
           const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -962,13 +1048,22 @@
             return true;
           }
         }
-      } catch (e) { recordModeFailure("NATIVE_HOOK", e.message, 5000); }
+      } catch (e) { recordModeFailure("NATIVE_HOOK", e.message, 3000); }
       return isModeAvailable("NATIVE_HOOK");
+    }
+
+    function maybeAutoMockFallback() {
+      if (!autoMockEnabled || isCardPopulated()) return;
+      const track = AUTO_MOCK_TRACKS[autoMockIdx % AUTO_MOCK_TRACKS.length];
+      autoMockIdx++;
+      applyExternalMediaPayload({ ...track, positionMs: 12000 }, "SESSION_CACHE");
+      log(`Auto-mock populated card: ${track.title} (${detectMediaApp(mediaState)})`);
     }
 
     async function runMediaOrchestratorCycle(manual = false) {
       if (mediaProbeInFlight && !manual) return;
       mediaProbeInFlight = true;
+      mediaHealth.retryCount++;
       const prevMode = mediaHealth.resolvedMode;
       try {
         const order = mediaHealth.manualModeOverride !== "AUTO"
@@ -976,26 +1071,31 @@
           : MEDIA_MODES;
         for (const mode of order) {
           if (!manual && !isModeAvailable(mode) && mode !== "MANUAL_HOLD") continue;
-          if (mode === "BRIDGE_HTTP") { if (await probeBridgeHttp(manual)) break; }
-          else if (mode === "BRIDGE_WS") {
+          if (mode === "BRIDGE_WS") {
             ensureMediaWebSocket();
-            if (mediaWs && mediaWs.readyState === WebSocket.OPEN) { mediaHealth.resolvedMode = "BRIDGE_WS"; mediaHealth.lastProbeReason = "ws-stream"; break; }
+            if (mediaWs && mediaWs.readyState === WebSocket.OPEN) {
+              mediaHealth.resolvedMode = "BRIDGE_WS";
+              mediaHealth.lastProbeReason = "ws-stream";
+              break;
+            }
+          } else if (mode === "BRIDGE_HTTP") {
+            if (await probeBridgeHttp(manual)) break;
           } else if (mode === "NATIVE_HOOK") {
             if (probeNativeHook()) { mediaHealth.resolvedMode = "NATIVE_HOOK"; break; }
           } else if (mode === "SESSION_CACHE") {
             if (restoreMediaSession()) { mediaHealth.resolvedMode = "SESSION_CACHE"; mediaHealth.lastProbeReason = "cached-session"; break; }
-          } else { mediaHealth.resolvedMode = "MANUAL_HOLD"; mediaHealth.lastProbeReason = "fallback-hold"; break; }
+          } else {
+            mediaHealth.resolvedMode = "MANUAL_HOLD";
+            mediaHealth.lastProbeReason = "retrying-bridge";
+            break;
+          }
         }
+        if (!isCardPopulated()) maybeAutoMockFallback();
         if (prevMode !== mediaHealth.resolvedMode) {
           log(`Media mode failover: ${prevMode} -> ${mediaHealth.resolvedMode} (${mediaHealth.lastProbeReason})`);
         }
         renderMediaCard();
       } finally { mediaProbeInFlight = false; }
-    }
-
-    let mediaChannel = null;
-    if ("BroadcastChannel" in window) {
-      try { mediaChannel = new BroadcastChannel("bk2_ytm_bridge"); mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data, "NATIVE_HOOK"); } catch {}
     }
 
     function sendMediaCommand(action) {
@@ -1004,6 +1104,12 @@
       try { if (mediaChannel) { mediaChannel.postMessage(msg); dispatched = true; } } catch {}
       try { if (window.AndroidMediaBridge?.onMediaCommand) { window.AndroidMediaBridge.onMediaCommand(action); dispatched = true; } } catch {}
       if (mediaWs && mediaWs.readyState === WebSocket.OPEN) { try { mediaWs.send(JSON.stringify(msg)); dispatched = true; } catch {} }
+      if ("mediaSession" in navigator) {
+        try {
+          if (action === "PLAY") navigator.mediaSession.playbackState = "playing";
+          if (action === "PAUSE") navigator.mediaSession.playbackState = "paused";
+        } catch {}
+      }
       if (!dispatched) { mediaHealth.resolvedMode = "MANUAL_HOLD"; mediaHealth.lastProbeReason = "local-only-cmd"; }
       renderMediaCard();
       log(`Media cmd (${dispatched ? mediaHealth.resolvedMode : "LOCAL"}): ${action}`);
@@ -1011,14 +1117,18 @@
 
     window.addEventListener("message", (ev) => { if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data, "NATIVE_HOOK"); });
     window.addEventListener("storage", (ev) => {
+      if (ev.key === MEDIA_PUSH_KEY && ev.newValue) {
+        try { const p = JSON.parse(ev.newValue); if (p) applyExternalMediaPayload(p, "NATIVE_HOOK"); } catch {}
+      }
       if (ev.key === MEDIA_STORAGE_KEY && ev.newValue) { try { applyExternalMediaPayload(JSON.parse(ev.newValue), "SESSION_CACHE"); } catch {} }
       if (ev.key === "bk2_media_bridge_url") { mediaBridgeUrl = normalizeBridgeUrl(ev.newValue); if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl; }
       if (ev.key === "bk2_map_night_mode") { mapNightMode = ev.newValue === "1"; syncNightModeUI(); }
+      if (ev.key === AUTO_MOCK_KEY) { autoMockEnabled = ev.newValue === "1"; syncAutoMockUI(); }
     });
     window.addEventListener("online", () => {
       mediaHealth.modes.BRIDGE_HTTP.backoffUntilTs = 0;
       mediaHealth.modes.BRIDGE_WS.backoffUntilTs = 0;
-      runMediaOrchestratorCycle(false);
+      runMediaOrchestratorCycle(true);
     });
 
     $("media-bridge-url").addEventListener("change", (ev) => {
@@ -1030,14 +1140,14 @@
     });
 
     $("btn-yt").onclick = () => {
-      log("Media: Launching YouTube Music (external tab cannot return track info without bridge)");
+      log("Media: Launching YouTube Music");
       window.open("https://music.youtube.com", "_blank", "noopener");
-      setTimeout(() => runMediaOrchestratorCycle(false), 1200);
+      setTimeout(() => runMediaOrchestratorCycle(true), 1200);
     };
     $("btn-sp").onclick = () => {
       log("Media: Launching Spotify");
       window.open("https://open.spotify.com", "_blank", "noopener");
-      setTimeout(() => runMediaOrchestratorCycle(false), 1200);
+      setTimeout(() => runMediaOrchestratorCycle(true), 1200);
     };
     $("btn-media-prev").onclick = () => sendMediaCommand("PREV");
     $("btn-media-play").onclick = () => {
@@ -1078,13 +1188,20 @@
     $("btn-test-ytm").onclick = () => {
       const title = ($("mock-ytm-title")?.value || "Trigger").trim() || "Trigger";
       const artist = ($("mock-ytm-artist")?.value || "YTM Mock").trim() || "YTM Mock";
-      window.bk2UpdateMedia({ title, artist, packageName: "com.google.android.apps.youtube.music", playing: true });
+      window.bk2BridgePush({ title, artist, packageName: "com.google.android.apps.youtube.music", playing: true, durationMs: 210000 });
       log(`Pushed mock YTM track: ${title}`);
     };
+    $("btn-toggle-automock").onclick = () => {
+      autoMockEnabled = !autoMockEnabled;
+      localStorage.setItem(AUTO_MOCK_KEY, autoMockEnabled ? "1" : "0");
+      syncAutoMockUI();
+      log(`Media auto-mock: ${autoMockEnabled ? "ON" : "OFF"}`);
+      if (autoMockEnabled) runMediaOrchestratorCycle(true);
+    };
     $("btn-copy-hook").onclick = () => {
-      const snippet = `window.bk2UpdateMedia({title:"Trigger",artist:"YTM",packageName:"com.google.android.apps.youtube.music",playing:true})`;
+      const snippet = `window.bk2BridgePush({title:"Trigger",artist:"YTM",packageName:"com.google.android.apps.youtube.music",playing:true,durationMs:210000})`;
       navigator.clipboard?.writeText(snippet).catch(() => {});
-      log("Copied YTM hook snippet to clipboard");
+      log("Copied YTM bridge hook snippet to clipboard");
     };
 
     window.__HUD_MEDIA_TESTS__ = async function runMediaTests() {
@@ -1096,8 +1213,8 @@
       assert("sanitizeArtworkUrl blocks javascript:", sanitizeArtworkUrl("javascript:alert(1)") === "");
       assert("applyExternalMediaPayload rejects empty obj", applyExternalMediaPayload({}) === false);
 
-      applyExternalMediaPayload({ title: "Trigger", artist: "YTM", packageName: "com.google.android.apps.youtube.music", playing: true }, "BRIDGE_HTTP");
-      assert("payload sets title & mode", $("media-title").textContent === "Trigger" && compactModeLabel(mediaHealth.resolvedMode) === "HTTP");
+      applyExternalMediaPayload({ title: "Midnight Drive", artist: "Spotify", packageName: "com.spotify.music", playing: true, durationMs: 180000 }, "NATIVE_HOOK");
+      assert("detectMediaApp identifies Spotify", detectMediaApp(mediaState) === "SPOTIFY" && $("media-title").textContent === "Midnight Drive");
 
       const offlineOk = await probeBridgeHttp(false);
       assert("probeBridgeHttp returns false when offline", offlineOk === false && mediaHealth.lastBridgeStatus === "OFFLINE");
@@ -1112,12 +1229,25 @@
     };
     $("btn-run-media-tests").onclick = () => window.__HUD_MEDIA_TESTS__();
 
+    function scheduleMediaPoll() {
+      clearTimeout(mediaPollTimer);
+      const delay = !isCardPopulated() ? 1800 : (mediaState.playing ? 1500 : 3500);
+      mediaPollTimer = setTimeout(async () => {
+        await runMediaOrchestratorCycle(false);
+        if (mediaState.playing && mediaState.durationMs > 0) {
+          mediaState.positionMs = Math.min(mediaState.durationMs, mediaState.positionMs + delay);
+          renderMediaCard();
+        }
+        scheduleMediaPoll();
+      }, delay);
+    }
+
     restoreMediaSession();
     ingestUrlMediaSeed();
     renderMediaCard();
     refreshPermissionsStatus();
     runMediaOrchestratorCycle(false);
-    setInterval(() => runMediaOrchestratorCycle(false), 3500);
+    scheduleMediaPoll();
     window.__HUD_MEDIA_HEALTH__ = () => ({ state: { ...mediaState }, health: JSON.parse(JSON.stringify(mediaHealth)) });
 
     // --- Telemetry & Zones ---
@@ -1175,7 +1305,7 @@
       { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
     ];
 
-    // --- Flat Navigation Engine (v58) ---
+    // --- Flat Navigation Engine (v60) ---
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
     let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0, showBuildings3D = true;
     let gestureMode = "NONE", lockedAxis = null;
@@ -1824,8 +1954,8 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=58", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v58)"); })
+        navigator.serviceWorker.register("./sw.js?v=60", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v60)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1979,12 +2109,13 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v58",
+      version: "v60",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewYawDeg, showBuildings3D, mapNightMode, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
       routeActive: Boolean(activeRoute),
       mediaMode: mediaHealth.resolvedMode,
+      mediaRetryCount: mediaHealth.retryCount,
       watchdogTicks: hudMountState.watchdogTicks
     });
 
@@ -2005,7 +2136,7 @@
         lastFrameTs = performance.now();
         runOrderedHudMount("visibility");
         refreshPermissionsStatus();
-        runMediaOrchestratorCycle(false);
+        runMediaOrchestratorCycle(true);
       }
     });
 
