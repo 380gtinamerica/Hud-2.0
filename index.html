@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=62" />
+  <link rel="manifest" href="./manifest.json?v=63" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -107,7 +107,7 @@
     .col-left {
       grid-area: left;
       display: grid;
-      grid-template-rows: minmax(82px, 1fr) minmax(88px, auto) minmax(108px, auto) 52px;
+      grid-template-rows: minmax(82px, 1fr) minmax(88px, auto) minmax(94px, auto) 52px;
       gap: 6px;
       min-height: 0;
       height: 100%;
@@ -182,17 +182,24 @@
       background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.45); color: #4ade80;
     }
 
-    canvas#hud-canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
-    .aa-top-banner {
-      position: absolute; left: 10px; top: 10px; max-width: calc(100% - 76px);
-      background: rgba(6, 11, 20, 0.92); border: 1px solid rgba(59,130,246,0.45);
-      border-radius: 10px; padding: 7px 12px; z-index: 6; display: none; gap: 10px; align-items: center;
-      backdrop-filter: blur(8px);
+    .nav-card { justify-content: flex-start; gap: 6px; }
+    .aa-nav-body {
+      display: flex; gap: 10px; align-items: center;
+      padding: 6px 8px; border-radius: 8px;
+      background: rgba(6, 11, 20, 0.65);
+      border: 1px solid rgba(59,130,246,0.28);
+      opacity: 0.65;
     }
-    .aa-top-banner.active { display: flex; }
-    .aa-maneuver { font-size: 1.15rem; font-weight: 900; color: var(--amber); font-variant-numeric: tabular-nums; }
-    .aa-street { font-size: 0.84rem; font-weight: 700; color: var(--text); }
-    .aa-eta { font-size: 0.7rem; color: var(--ice); }
+    .aa-nav-body.active {
+      opacity: 1;
+      border-color: rgba(59,130,246,0.65);
+      box-shadow: inset 0 0 12px rgba(59,130,246,0.18);
+    }
+    .aa-maneuver { font-size: 1.25rem; font-weight: 900; color: var(--amber); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .aa-street { font-size: 0.82rem; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .aa-eta { font-size: 0.68rem; color: var(--ice); margin-top: 2px; }
+
+    canvas#hud-canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
 
     .map-rail {
       position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
@@ -323,21 +330,14 @@
           </div>
         </div>
 
-        <div class="card temp-card">
-          <div class="label">Coolant / Oil Temp</div>
-          <div class="temp-pair">
-            <div class="temp-box">
-              <div class="label">Coolant</div>
-              <div id="coolant-val" class="t-val">--°F</div>
+        <div class="card nav-card">
+          <div class="label">Navigation Direction</div>
+          <div id="aa-banner" class="aa-nav-body">
+            <div id="aa-maneuver" class="aa-maneuver">↗</div>
+            <div>
+              <div id="aa-street" class="aa-street">No Active Route</div>
+              <div id="aa-eta" class="aa-eta">-- min · -- mi</div>
             </div>
-            <div class="temp-box">
-              <div class="label">Oil Temp</div>
-              <div id="oil-val" class="t-val">--°F</div>
-            </div>
-          </div>
-          <div id="oil-warmup" class="warmup-banner">
-            <span id="oil-warmup-text">OIL WARM-UP (&lt;180°F)</span>
-            <span id="oil-gear-tag">GEAR --</span>
           </div>
         </div>
 
@@ -351,14 +351,6 @@
 
       <section class="map-wrap">
         <canvas id="hud-canvas"></canvas>
-
-        <div id="aa-banner" class="aa-top-banner">
-          <div id="aa-maneuver" class="aa-maneuver">↗</div>
-          <div>
-            <div id="aa-street" class="aa-street">Route Ready</div>
-            <div id="aa-eta" class="aa-eta">-- min · -- mi</div>
-          </div>
-        </div>
 
         <div class="map-rail" aria-label="Map Controls">
           <button id="btn-search" class="map-btn" type="button">SRCH</button>
@@ -838,8 +830,8 @@
       $("rail-val").innerHTML = rPsi;
       const cText = `${Math.round(coolantF || 0)}°F`;
       const oText = `${Math.round(oilF || 0)}°F`;
-      $("coolant-val").textContent = cText;
-      $("oil-val").textContent = oText;
+      if ($("coolant-val")) $("coolant-val").textContent = cText;
+      if ($("oil-val")) $("oil-val").textContent = oText;
       if ($("coolant-val-right")) $("coolant-val-right").textContent = cText;
       if ($("oil-val-right")) $("oil-val-right").textContent = oText;
       $("iat-val").textContent = `${Math.round(iatF || 0)}°F`;
@@ -1106,6 +1098,8 @@
     $("aa-clear-route").onclick = () => {
       activeRoute = null; routeSimActive = false; routeDistanceM = 0;
       $("aa-route-bar").classList.remove("active"); $("aa-banner").classList.remove("active");
+      $("aa-street").textContent = "No Active Route";
+      $("aa-eta").textContent = "-- min · -- mi";
     };
 
     const TILE_SIZE = 256, tileCache = new Map(), MAX_MEM_TILES = 2048, SUBDOMAINS = ["a", "b", "c"];
@@ -1473,6 +1467,7 @@
             const dMi = haversineMiles(centerLat, centerLon, nextStep.lat, nextStep.lon);
             cueDistText = dMi < 0.2 ? `${Math.max(50, Math.round(dMi * 5280 / 50) * 50)} ft · ` : `${dMi.toFixed(1)} mi · `;
           }
+          $("aa-banner").classList.add("active");
           $("aa-maneuver").textContent = maneuverIcon(nextStep.modifier || curStep.modifier, nextStep.type || curStep.modifier);
           $("aa-street").textContent = `${cueDistText}${nextStep.name || curStep.name || activeRoute.destName}`;
           const remMi = Math.max(0.1, +(activeRoute.distMiles * (1 - progress)).toFixed(1));
@@ -1511,8 +1506,8 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=62", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v62)"); })
+        navigator.serviceWorker.register("./sw.js?v=63", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v63)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1675,7 +1670,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v62",
+      version: "v63",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewYawDeg, showBuildings3D, mapNightMode, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
