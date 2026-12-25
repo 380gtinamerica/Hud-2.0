@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=80" />
+  <link rel="manifest" href="./manifest.json?v=81" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v80</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v81</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=80" />
+  <link rel="stylesheet" href="./hud.css?v=81" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -216,8 +216,8 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=80";
-    import { MapEngine } from "./map-engine.js?v=80";
+    import { ObdEngine } from "./obd-engine.js?v=81";
+    import { MapEngine } from "./map-engine.js?v=81";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -375,23 +375,29 @@
     }
 
     function attachColumnSwipe(el) {
-      let startX = 0, startY = 0, tracking = false;
+      let startX = 0, startY = 0, tracking = false, fired = false;
       el.addEventListener("pointerdown", (e) => {
         if (e.target.closest("button, input, .media-card")) return;
         startX = e.clientX;
         startY = e.clientY;
         tracking = true;
+        fired = false;
+        try { el.setPointerCapture(e.pointerId); } catch {}
       });
-      el.addEventListener("pointerup", (e) => {
-        if (!tracking) return;
-        tracking = false;
+      el.addEventListener("pointermove", (e) => {
+        if (!tracking || fired || isSwapping) return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
-        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          fired = true;
+          tracking = false;
+          log(`Swipe swap: dx=${Math.round(dx)} dy=${Math.round(dy)}`);
           swapColumnsAnimated(dx > 0 ? "right" : "left");
         }
       });
-      el.addEventListener("pointercancel", () => { tracking = false; });
+      const endGesture = () => { tracking = false; fired = false; };
+      el.addEventListener("pointerup", endGesture);
+      el.addEventListener("pointercancel", endGesture);
     }
     attachColumnSwipe($("col-left"));
     attachColumnSwipe($("col-right"));
@@ -482,7 +488,7 @@
     };
     $("btn-demo").onclick = $("set-demo").onclick = toggleDemo;
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=80", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=81", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
