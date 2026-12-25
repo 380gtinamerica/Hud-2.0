@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=60" />
+  <link rel="manifest" href="./manifest.json?v=62" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -47,7 +47,22 @@
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; font-size: 0.88rem; }
     .badge { padding: 2px 8px; border-radius: 6px; background: rgba(59,130,246,0.18); border: 1px solid rgba(147,197,253,0.35); color: var(--ice); }
+    .clock-group { display: flex; align-items: center; gap: 8px; }
     .clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.98rem; color: var(--ice); font-weight: 600; }
+    .top-batt {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem; font-weight: 800;
+      padding: 2px 8px; border-radius: 6px;
+      border: 1px solid rgba(239,68,68,0.85);
+      background: rgba(239,68,68,0.14);
+      color: var(--danger);
+      font-variant-numeric: tabular-nums;
+    }
+    .top-batt.batt-ok {
+      border-color: rgba(34,197,94,0.65);
+      background: rgba(34,197,94,0.14);
+      color: var(--eco);
+    }
     .top-actions { display: flex; align-items: center; gap: 6px; }
     .btn {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
@@ -92,13 +107,20 @@
     .col-left {
       grid-area: left;
       display: grid;
-      grid-template-rows: minmax(144px, auto) minmax(0, 1fr) auto;
+      grid-template-rows: minmax(82px, 1fr) minmax(88px, auto) minmax(108px, auto) 52px;
       gap: 6px;
       min-height: 0;
       height: 100%;
     }
     .map-wrap  { grid-area: map;   position: relative; background: #0b1628; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; height: 100%; touch-action: none; }
-    .col-right { grid-area: right; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+    .col-right {
+      grid-area: right;
+      display: grid;
+      grid-template-rows: minmax(86px, 1fr) minmax(112px, auto) minmax(82px, 1fr);
+      gap: 6px;
+      min-height: 0;
+      height: 100%;
+    }
 
     .card {
       position: relative;
@@ -124,52 +146,32 @@
     .state-danger .val { color: var(--danger); }
     .state-danger .bar > i { background: var(--danger); }
 
-    .media-card { padding: 0; }
-    .media-art-bg {
-      position: absolute; inset: 0; z-index: 0;
-      background: radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%);
-      background-size: cover; background-position: center;
-      filter: blur(14px) saturate(1.25);
-      transform: scale(1.12);
-      opacity: 0.42;
-      pointer-events: none;
-    }
-    .media-inner {
-      position: relative; z-index: 1;
-      display: flex; flex-direction: column; justify-content: space-between;
-      height: 100%; padding: 8px 10px; gap: 6px; min-height: 0;
-      background: linear-gradient(180deg, rgba(6,11,20,0.52) 0%, rgba(6,11,20,0.86) 100%);
-    }
-    .media-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .media-now { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; }
-    .media-thumb {
-      width: 40px; height: 40px; border-radius: 7px; flex-shrink: 0;
-      background: #07101f url("./icon-192.png") center/cover no-repeat;
-      border: 1px solid rgba(147,197,253,0.35);
-    }
-    .media-meta { flex: 1 1 0; min-width: 0; overflow: hidden; }
-    .media-title { font-size: 0.90rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .media-artist { font-size: 0.72rem; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .media-seek { width: 100%; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
-    .media-seek > i { display: block; height: 100%; width: 32%; background: var(--cobalt); }
-    .media-transport { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-    .t-btn {
-      padding: 5px 4px; border-radius: 7px; border: 1px solid var(--border);
-      background: rgba(16,29,52,0.9); color: var(--text); font-size: 0.74rem; font-weight: 800; cursor: pointer;
-    }
-    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .media-card { padding: 6px; justify-content: center; }
+    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 100%; }
     .media-btn {
-      padding: 6px 6px; border-radius: 7px; border: 1px solid var(--border);
-      background: rgba(16,29,52,0.92); color: var(--text); font-weight: 700; font-size: 0.70rem; cursor: pointer;
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(16,29,52,0.92); color: var(--text); font-weight: 800; font-size: 0.76rem; cursor: pointer;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
     }
-    .media-btn.yt.on { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.45); }
-    .media-btn.sp.on { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.45); }
+    .media-btn.yt.on {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: #ef4444;
+      color: #fecaca;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
+    }
+    .media-btn.sp.on {
+      background: rgba(34, 197, 94, 0.24);
+      border-color: #22c55e;
+      color: #bbf7d0;
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.65);
+    }
 
     .temp-card { padding: 7px 9px; gap: 4px; }
     .temp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .temp-box { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 4px 7px; }
     .t-val { font-size: 1.08rem; font-weight: 800; color: var(--ice); font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .t-unit { font-size: 0.66rem; color: var(--muted); margin-left: 2px; font-weight: 700; }
     .warmup-banner {
       padding: 3px 7px; border-radius: 5px;
       background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.55);
@@ -179,11 +181,6 @@
     .warmup-banner.ready {
       background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.45); color: #4ade80;
     }
-
-    .batt-card { padding: 7px 10px; }
-    .batt-card .val.batt-fault { color: var(--danger); }
-    .batt-card.batt-fault { border-color: rgba(239,68,68,0.92); box-shadow: inset 0 0 16px rgba(239,68,68,0.24); }
-    .batt-card .val.batt-ok { color: var(--eco); }
 
     canvas#hud-canvas { position: relative; z-index: 1; width: 100%; height: 100%; display: block; touch-action: none; }
     .aa-top-banner {
@@ -292,7 +289,10 @@
         <span id="ble-status" class="label">OBD: IDLE</span>
         <span id="net-status" class="label" style="padding:2px 6px; border-radius:5px; border:1px solid rgba(147,197,253,0.22); color:var(--ice);">NET: CHECK</span>
       </div>
-      <div id="live-clock" class="clock">--:--:--</div>
+      <div class="clock-group">
+        <div id="live-clock" class="clock">--:--:--</div>
+        <div id="top-batt" class="top-batt" title="Battery Voltage">0.0V</div>
+      </div>
       <div class="top-actions">
         <button id="btn-ble" class="btn" type="button">OBD BLE</button>
         <div class="settings-wrap">
@@ -303,27 +303,22 @@
 
     <main class="grid-3">
       <section class="col-left">
-        <div class="card media-card">
-          <div id="media-art-bg" class="media-art-bg"></div>
-          <div class="media-inner">
-            <div class="media-head">
-              <div class="media-now">
-                <div id="media-thumb" class="media-thumb"></div>
-                <div class="media-meta">
-                  <div id="media-title" class="media-title">No YTM Track</div>
-                  <div id="media-artist" class="media-artist">Syncing YTM / Spotify...</div>
-                </div>
-              </div>
+        <div id="tps-card" class="card">
+          <div class="label">Throttle Position</div>
+          <div><span id="tps-val" class="val">0</span><span class="unit">%</span></div>
+          <div class="bar"><i id="tps-bar"></i></div>
+        </div>
+
+        <div class="card temp-card">
+          <div class="label">Timing / Rail Pressure</div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">Timing (010E)</div>
+              <div id="timing-val" class="t-val">--<span class="t-unit">°</span></div>
             </div>
-            <div class="media-seek"><i id="media-seek-fill"></i></div>
-            <div class="media-transport">
-              <button id="btn-media-prev" class="t-btn" type="button">⏮</button>
-              <button id="btn-media-play" class="t-btn" type="button">▶/⏸</button>
-              <button id="btn-media-next" class="t-btn" type="button">⏭</button>
-            </div>
-            <div class="media-btns">
-              <button id="btn-yt" class="media-btn yt" type="button">YT Music</button>
-              <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
+            <div class="temp-box">
+              <div class="label">Fuel Rail (0123)</div>
+              <div id="rail-val" class="t-val">--<span class="t-unit">PSI</span></div>
             </div>
           </div>
         </div>
@@ -346,12 +341,11 @@
           </div>
         </div>
 
-        <div id="batt-card" class="card batt-card">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="label">Battery Voltage</span>
-            <span id="batt-status" class="label">12V BUS</span>
+        <div class="card media-card">
+          <div class="media-btns">
+            <button id="btn-yt" class="media-btn yt" type="button">YT Music</button>
+            <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
           </div>
-          <div><span id="batt-val" class="val batt-fault">0.0</span><span class="unit">V</span></div>
         </div>
       </section>
 
@@ -408,19 +402,31 @@
       </section>
 
       <section class="col-right">
-        <div id="rpm-card" class="card" style="flex:1">
+        <div id="rpm-card" class="card">
           <div class="label">Engine RPM</div>
           <div><span id="rpm-val" class="val">0</span><span class="unit">RPM</span></div>
           <div class="bar"><i id="rpm-bar"></i></div>
         </div>
 
-        <div id="tps-card" class="card" style="flex:1">
-          <div class="label">Throttle Position</div>
-          <div><span id="tps-val" class="val">0</span><span class="unit">%</span></div>
-          <div class="bar"><i id="tps-bar"></i></div>
+        <div class="card temp-card">
+          <div class="label">Coolant / Oil Temp</div>
+          <div class="temp-pair">
+            <div class="temp-box">
+              <div class="label">Coolant</div>
+              <div id="coolant-val-right" class="t-val">--°F</div>
+            </div>
+            <div class="temp-box">
+              <div class="label">Oil Temp</div>
+              <div id="oil-val-right" class="t-val">--°F</div>
+            </div>
+          </div>
+          <div id="oil-warmup-right" class="warmup-banner">
+            <span id="oil-warmup-text-right">OIL WARM-UP (&lt;180°F)</span>
+            <span id="oil-gear-tag-right">GEAR --</span>
+          </div>
         </div>
 
-        <div class="card" style="flex:1">
+        <div class="card">
           <div class="label">IAT / Ambient Temp</div>
           <div class="temp-pair">
             <div class="temp-box">
@@ -451,14 +457,14 @@
       <span id="menu-night-badge" class="label">OFF</span>
     </button>
     <div class="settings-bridge-box">
-      <label class="label" for="media-bridge-url">Background Media Bridge</label>
-      <input id="media-bridge-url" class="media-sync-input" type="text" value="http://127.0.0.1:8765/media" placeholder="http://127.0.0.1:8765/media" />
+      <label class="label" for="media-bridge-url">Media Launcher Sync Key</label>
+      <input id="media-bridge-url" class="media-sync-input" type="text" value="bk2_active_media_app" readonly />
     </div>
   </aside>
 
   <aside id="perm-drawer" class="drawer">
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <strong>Permissions &amp; Bridge Setup</strong>
+      <strong>Permissions &amp; Media</strong>
       <button id="btn-perm-refresh" class="btn" type="button">REFRESH</button>
     </div>
 
@@ -494,26 +500,8 @@
         <span class="perm-name">Notifications</span>
         <span id="perm-notif-state" class="perm-state warn">CHECK</span>
       </div>
-      <div class="perm-desc">Optional browser alerts for bridge or telemetry events.</div>
+      <div class="perm-desc">Optional browser alerts for telemetry events.</div>
       <button id="btn-req-notif" class="btn" type="button">Request Notifications</button>
-    </div>
-
-    <div class="perm-item">
-      <div class="perm-top">
-        <span class="perm-name">YTM &amp; Spotify Bridge</span>
-        <span class="perm-state warn">RETRY LOOP</span>
-      </div>
-      <div class="perm-desc">Browsers cannot host a local socket or read Android MediaSession directly. The HUD retries 127.0.0.1:8765 + in-app hooks until populated; toggle auto-mock only for UI testing.</div>
-      <div style="display:flex; gap:5px;">
-        <input id="mock-ytm-title" class="media-sync-input" type="text" value="Trigger" placeholder="Mock title" />
-        <input id="mock-ytm-artist" class="media-sync-input" type="text" value="YTM Mock" placeholder="Mock artist" />
-      </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button id="btn-test-ytm" class="btn active" type="button">Push Mock Track</button>
-        <button id="btn-toggle-automock" class="btn" type="button">AUTO-MOCK: OFF</button>
-        <button id="btn-copy-hook" class="btn" type="button">Copy Hook Snippet</button>
-        <button id="btn-run-media-tests" class="btn" type="button">Run Tests</button>
-      </div>
     </div>
   </aside>
 
@@ -657,8 +645,6 @@
       if (willOpen) {
         menu.classList.add("open");
         $("btn-settings").classList.add("active");
-        const input = $("media-bridge-url");
-        if (input) input.value = normalizeBridgeUrl(mediaBridgeUrl);
         syncNightModeUI();
       }
     };
@@ -729,434 +715,56 @@
       try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(timer); }
     }
 
-    // --- Self-Healing Media Bridge & Retry-Until-Populated Engine (v60) ---
-    const MEDIA_MODES = ["BRIDGE_WS", "BRIDGE_HTTP", "NATIVE_HOOK", "SESSION_CACHE", "MANUAL_HOLD"];
-    const MEDIA_STORAGE_KEY = "bk2_media_last_session_v1";
-    const MEDIA_PUSH_KEY = "bk2_media_bridge_push_v1";
-    const AUTO_MOCK_KEY = "bk2_media_auto_mock";
-
-    function normalizeBridgeUrl(raw) {
-      const fallback = "http://127.0.0.1:8765/media";
-      const t = String(raw || "").trim();
-      if (!/^https?:\/\//i.test(t)) return fallback;
-      try { return new URL(t).toString(); } catch { return fallback; }
-    }
-
-    function detectMediaApp(state) {
-      const hay = `${state.source || ""} ${state.packageName || ""}`.toLowerCase();
-      if (hay.includes("spotify")) return "SPOTIFY";
-      if (hay.includes("ytm") || hay.includes("youtube.music")) return "YTM";
-      return "OTHER";
-    }
-
-    const mediaState = {
-      title: "No YTM Track", artist: "Syncing YTM / Spotify...", album: "", packageName: "",
-      source: "IDLE", playing: false, positionMs: 0, durationMs: 0, artworkUrl: "", updatedAt: 0
-    };
-
-    const mediaHealth = {
-      activeMode: "AUTO",
-      resolvedMode: "MANUAL_HOLD",
-      manualModeOverride: "AUTO",
-      lastProbeReason: "init",
-      lastBridgeStatus: "RETRYING",
-      retryCount: 0,
-      populated: false,
-      modes: Object.fromEntries(MEDIA_MODES.map((m) => [m, {
-        ok: 0, fail: 0, streakFail: 0, latencyMs: 0, lastOkTs: 0, lastErr: "", backoffUntilTs: 0
-      }]))
-    };
-
-    let mediaBridgeUrl = normalizeBridgeUrl(localStorage.getItem("bk2_media_bridge_url"));
-    if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl;
-
-    let autoMockEnabled = localStorage.getItem(AUTO_MOCK_KEY) === "1";
-    const AUTO_MOCK_TRACKS = [
-      { title: "Trigger", artist: "YouTube Music", packageName: "com.google.android.apps.youtube.music", playing: true, durationMs: 210000 },
-      { title: "Midnight Drive", artist: "Spotify", packageName: "com.spotify.music", playing: true, durationMs: 195000 }
-    ];
-    let autoMockIdx = 0;
-
-    function syncAutoMockUI() {
-      const btn = $("btn-toggle-automock");
-      if (!btn) return;
-      btn.textContent = autoMockEnabled ? "AUTO-MOCK: ON" : "AUTO-MOCK: OFF";
-      btn.classList.toggle("active", autoMockEnabled);
-    }
-    syncAutoMockUI();
-
-    let mediaWs = null;
-    let mediaWsConnecting = false;
-    let mediaProbeInFlight = false;
-    let mediaPollTimer = null;
-
-    function compactModeLabel(mode) {
-      const map = { BRIDGE_HTTP: "HTTP", BRIDGE_WS: "WS", NATIVE_HOOK: "HOOK", SESSION_CACHE: "CACHE", MANUAL_HOLD: "HOLD" };
-      return map[mode] || String(mode || "AUTO");
-    }
-
-    function sanitizeArtworkUrl(url) {
-      if (!url || typeof url !== "string") return "";
-      const t = url.trim();
-      return /^(https?:\/\/|data:image\/(png|jpeg|jpg|webp);base64,)/i.test(t) ? t : "";
-    }
-
-    function isCardPopulated() {
-      return Boolean(mediaState.title && mediaState.title !== "No YTM Track");
-    }
-
-    function persistMediaSession() {
-      try {
-        if (isCardPopulated()) {
-          localStorage.setItem(MEDIA_STORAGE_KEY, JSON.stringify({ ...mediaState, savedAt: Date.now() }));
-        }
-      } catch {}
-    }
-
-    function restoreMediaSession() {
-      try {
-        const raw = localStorage.getItem(MEDIA_STORAGE_KEY);
-        if (!raw) return false;
-        const saved = JSON.parse(raw);
-        if (!saved?.title || saved.title === "No YTM Track") return false;
-        Object.assign(mediaState, {
-          title: saved.title,
-          artist: saved.artist || "Cached Session",
-          album: saved.album || "",
-          packageName: saved.packageName || "",
-          source: saved.source || "CACHE",
-          playing: Boolean(saved.playing),
-          positionMs: Math.max(0, Number(saved.positionMs) || 0),
-          durationMs: Math.max(0, Number(saved.durationMs) || 0),
-          artworkUrl: sanitizeArtworkUrl(saved.artworkUrl || ""),
-          updatedAt: Number(saved.savedAt) || Date.now()
-        });
-        mediaHealth.populated = true;
-        recordModeSuccess("SESSION_CACHE", 0);
-        return true;
-      } catch { return false; }
-    }
-
-    function recordModeSuccess(mode, latencyMs = 0) {
-      const m = mediaHealth.modes[mode];
-      if (!m) return;
-      m.ok++; m.streakFail = 0; m.latencyMs = Math.round(latencyMs);
-      m.lastOkTs = Date.now(); m.lastErr = ""; m.backoffUntilTs = 0;
-      mediaHealth.resolvedMode = mode;
-    }
-
-    function recordModeFailure(mode, errMsg, baseBackoffMs = 4500) {
-      const m = mediaHealth.modes[mode];
-      if (!m) return;
-      m.fail++; m.streakFail++;
-      m.lastErr = String(errMsg || "error").slice(0, 80);
-      const capMs = isCardPopulated() ? 18000 : 2500;
-      const delay = Math.min(capMs, baseBackoffMs * Math.pow(1.4, Math.min(4, m.streakFail) - 1));
-      m.backoffUntilTs = Date.now() + delay;
-    }
-
-    function isModeAvailable(mode, now = Date.now()) {
-      const m = mediaHealth.modes[mode];
-      if (!m) return false;
-      if (mode === "BRIDGE_HTTP" || mode === "BRIDGE_WS") return Boolean(mediaBridgeUrl) && now >= m.backoffUntilTs;
-      if (mode === "NATIVE_HOOK") return Boolean(window.AndroidMediaBridge) || (mediaState.updatedAt > 0 && (now - mediaState.updatedAt) < 120000);
-      if (mode === "SESSION_CACHE") return isCardPopulated();
-      return true;
-    }
-
-    function syncMediaSessionMetadata() {
-      if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
-      try {
-        if (!isCardPopulated()) return;
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: mediaState.title,
-          artist: mediaState.artist || mediaState.source,
-          album: mediaState.album || "BK2 HUD",
-          artwork: mediaState.artworkUrl ? [{ src: mediaState.artworkUrl, sizes: "512x512", type: "image/png" }] : []
-        });
-        navigator.mediaSession.playbackState = mediaState.playing ? "playing" : "paused";
-      } catch {}
-    }
-
-    function renderMediaCard() {
-      $("media-title").textContent = mediaState.title || "No YTM Track";
-      const sub = mediaState.artist || (isCardPopulated() ? "" : "Syncing YTM / Spotify...");
-      const ageSec = mediaState.updatedAt ? Math.round((Date.now() - mediaState.updatedAt) / 1000) : null;
-      const staleTag = (!mediaState.playing && ageSec !== null && ageSec > 45 && isCardPopulated()) ? ` · ${ageSec}s` : "";
-      $("media-artist").textContent = (mediaState.album ? `${sub} · ${mediaState.album}` : sub) + staleTag;
-
-      const hasExternalFeed = mediaHealth.resolvedMode === "BRIDGE_WS" || mediaHealth.resolvedMode === "BRIDGE_HTTP" || mediaHealth.resolvedMode === "NATIVE_HOOK";
-      $("btn-media-play").textContent = mediaState.playing ? "⏸" : "▶";
-      const art = sanitizeArtworkUrl(mediaState.artworkUrl);
-      $("media-thumb").style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : `url("./icon-192.png")`;
-      $("media-art-bg").style.backgroundImage = art
-        ? `url("${art.replace(/"/g, "")}")`
-        : `radial-gradient(circle at 80% 20%, rgba(59,130,246,0.35), rgba(6,11,20,0.96) 72%)`;
-
-      const pct = mediaState.durationMs > 0
-        ? Math.max(0, Math.min(100, (mediaState.positionMs / mediaState.durationMs) * 100))
-        : (mediaState.playing ? 32 : 0);
-      $("media-seek-fill").style.width = `${pct.toFixed(1)}%`;
-
-      const app = detectMediaApp(mediaState);
-      $("btn-yt")?.classList.toggle("on", app === "YTM" && mediaState.playing && (hasExternalFeed || autoMockEnabled));
-      $("btn-sp")?.classList.toggle("on", app === "SPOTIFY" && mediaState.playing && (hasExternalFeed || autoMockEnabled));
-      syncMediaSessionMetadata();
-    }
-
-    function applyExternalMediaPayload(raw, originMode = "NATIVE_HOOK") {
-      if (!raw || typeof raw !== "object") return false;
-      const p = raw.type === "BK2_MEDIA_STATE" && raw.payload ? raw.payload : raw;
-      const pkg = String(p.packageName || p.package || "").trim();
-      const title = String(p.title || p.track || "").trim();
-      const artist = String(p.artist || "").trim();
-      if (!title && !artist && p.playing === undefined && p.isPlaying === undefined) return false;
-
-      if (title) mediaState.title = title;
-      if (artist) mediaState.artist = artist;
-      if (p.album !== undefined) mediaState.album = String(p.album || "");
-      if (pkg) mediaState.packageName = pkg;
-      if (p.playing !== undefined || p.isPlaying !== undefined) mediaState.playing = Boolean(p.playing ?? p.isPlaying);
-      mediaState.positionMs = Math.max(0, Number(p.positionMs ?? p.position ?? 0) || 0);
-      mediaState.durationMs = Math.max(0, Number(p.durationMs ?? p.duration ?? 0) || 0);
-      if (p.artworkUrl || p.artwork) mediaState.artworkUrl = sanitizeArtworkUrl(p.artworkUrl || p.artwork);
-      mediaState.source = /youtube\.music|ytm/i.test(pkg + " " + (p.source || "")) ? "YTM"
-        : (/spotify/i.test(pkg + " " + (p.source || "")) ? "SPOTIFY" : String(p.source || originMode).toUpperCase());
-      mediaState.updatedAt = Date.now();
-      mediaHealth.populated = isCardPopulated();
-      recordModeSuccess(originMode, 0);
-      persistMediaSession();
-      renderMediaCard();
-      return true;
-    }
-
+    // --- Media Launcher State (YTM = Red, Spotify = Green) ---
+    const ACTIVE_MEDIA_KEY = "bk2_active_media_app";
+    let activeMediaApp = localStorage.getItem(ACTIVE_MEDIA_KEY) || "";
     let mediaChannel = null;
     if ("BroadcastChannel" in window) {
       try {
-        mediaChannel = new BroadcastChannel("bk2_ytm_bridge");
-        mediaChannel.onmessage = (ev) => applyExternalMediaPayload(ev.data, "NATIVE_HOOK");
+        mediaChannel = new BroadcastChannel("bk2_media_launcher");
+        mediaChannel.onmessage = (ev) => {
+          if (ev?.data?.app === "YTM" || ev?.data?.app === "SPOTIFY") {
+            setActiveMediaApp(ev.data.app, false);
+          }
+        };
       } catch {}
     }
 
-    window.bk2UpdateMedia = (payload) => applyExternalMediaPayload(payload, "NATIVE_HOOK");
-    window.bk2BridgePush = (payload) => {
-      try { localStorage.setItem(MEDIA_PUSH_KEY, JSON.stringify({ ...payload, pushedAt: Date.now() })); } catch {}
-      try { mediaChannel?.postMessage({ type: "BK2_MEDIA_STATE", payload }); } catch {}
-      return applyExternalMediaPayload(payload, "NATIVE_HOOK");
-    };
-
-    function ingestUrlMediaSeed() {
-      try {
-        const hashParams = new URLSearchParams(location.hash.replace(/^#/, ""));
-        const queryParams = new URLSearchParams(location.search);
-        const raw = hashParams.get("media") || queryParams.get("media");
-        if (!raw) return;
-        applyExternalMediaPayload(JSON.parse(decodeURIComponent(raw)), "NATIVE_HOOK");
-      } catch {}
+    function renderMediaButtons() {
+      $("btn-yt")?.classList.toggle("on", activeMediaApp === "YTM");
+      $("btn-sp")?.classList.toggle("on", activeMediaApp === "SPOTIFY");
     }
 
-    function deriveWsUrl(httpUrl) {
-      try {
-        const u = new URL(httpUrl);
-        u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
-        u.pathname = u.pathname.replace(/\/media\/?$/, "/ws");
-        return u.toString();
-      } catch { return ""; }
-    }
-
-    function ensureMediaWebSocket() {
-      const wsUrl = deriveWsUrl(mediaBridgeUrl);
-      if (!wsUrl || mediaWsConnecting) return;
-      if (mediaWs && (mediaWs.readyState === WebSocket.OPEN || mediaWs.readyState === WebSocket.CONNECTING)) return;
-      if (!isModeAvailable("BRIDGE_WS")) return;
-
-      mediaWsConnecting = true;
-      const t0 = performance.now();
-      try {
-        const ws = new WebSocket(wsUrl);
-        mediaWs = ws;
-        const guard = setTimeout(() => {
-          if (ws.readyState !== WebSocket.OPEN) {
-            try { ws.close(); } catch {}
-            mediaWsConnecting = false;
-            recordModeFailure("BRIDGE_WS", "ws-timeout", 4500);
-          }
-        }, 2200);
-        ws.onopen = () => {
-          clearTimeout(guard); mediaWsConnecting = false;
-          recordModeSuccess("BRIDGE_WS", performance.now() - t0);
-          mediaHealth.lastBridgeStatus = "LIVE";
-          renderMediaCard();
-        };
-        ws.onmessage = (ev) => {
-          try { applyExternalMediaPayload(JSON.parse(ev.data), "BRIDGE_WS"); } catch {}
-        };
-        ws.onerror = () => {
-          clearTimeout(guard); mediaWsConnecting = false;
-          recordModeFailure("BRIDGE_WS", "ws-error", 4500);
-        };
-        ws.onclose = () => {
-          clearTimeout(guard); mediaWsConnecting = false;
-          if (mediaWs === ws) mediaWs = null;
-        };
-      } catch (e) { mediaWsConnecting = false; recordModeFailure("BRIDGE_WS", e.message, 4500); }
-    }
-
-    async function probeBridgeHttp(manual = false) {
-      mediaBridgeUrl = normalizeBridgeUrl(mediaBridgeUrl);
-      const candidates = [mediaBridgeUrl];
-      if (!/\/status\/?$/i.test(mediaBridgeUrl)) candidates.push(mediaBridgeUrl.replace(/\/media\/?$/, "/status"));
-      for (const url of candidates) {
-        const t0 = performance.now();
-        try {
-          const res = await fetchWithTimeout(url, { cache: "no-store", mode: "cors" }, 1600);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          const payload = data?.media || data;
-          const applied = applyExternalMediaPayload(payload, "BRIDGE_HTTP");
-          const lat = Math.round(performance.now() - t0);
-          mediaHealth.modes.BRIDGE_HTTP.latencyMs = lat;
-          mediaHealth.lastBridgeStatus = "LIVE";
-          mediaHealth.lastProbeReason = `http-ok (${lat}ms)`;
-          if (manual) log(`Media bridge synced: ${mediaState.title}`);
-          return applied || isCardPopulated();
-        } catch (e) {
-          recordModeFailure("BRIDGE_HTTP", e.message, 4000);
-          mediaHealth.lastBridgeStatus = "OFFLINE";
-          mediaHealth.lastProbeReason = `http-fail: ${e.message}`;
-        }
+    function setActiveMediaApp(app, broadcast = true) {
+      activeMediaApp = app === "SPOTIFY" ? "SPOTIFY" : "YTM";
+      try { localStorage.setItem(ACTIVE_MEDIA_KEY, activeMediaApp); } catch {}
+      renderMediaButtons();
+      if (broadcast) {
+        try { mediaChannel?.postMessage({ app: activeMediaApp, ts: Date.now() }); } catch {}
       }
-      if (manual) log(`Media bridge retrying (${mediaHealth.modes.BRIDGE_HTTP.lastErr})`);
-      return false;
     }
-
-    function probeNativeHook() {
-      try {
-        const pushedRaw = localStorage.getItem(MEDIA_PUSH_KEY);
-        if (pushedRaw) {
-          const pushed = JSON.parse(pushedRaw);
-          if (pushed && (Date.now() - Number(pushed.pushedAt || 0)) < 120000) {
-            applyExternalMediaPayload(pushed, "NATIVE_HOOK");
-          }
-        }
-        if (window.AndroidMediaBridge?.getMediaState) {
-          const raw = window.AndroidMediaBridge.getMediaState();
-          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-          if (parsed && (parsed.title || parsed.track)) {
-            applyExternalMediaPayload(parsed, "NATIVE_HOOK");
-            mediaHealth.lastProbeReason = "native-hook-ok";
-            return true;
-          }
-        }
-      } catch (e) { recordModeFailure("NATIVE_HOOK", e.message, 3000); }
-      return isModeAvailable("NATIVE_HOOK");
-    }
-
-    function maybeAutoMockFallback() {
-      if (!autoMockEnabled || isCardPopulated()) return;
-      const track = AUTO_MOCK_TRACKS[autoMockIdx % AUTO_MOCK_TRACKS.length];
-      autoMockIdx++;
-      applyExternalMediaPayload({ ...track, positionMs: 12000 }, "SESSION_CACHE");
-      log(`Auto-mock populated card: ${track.title} (${detectMediaApp(mediaState)})`);
-    }
-
-    async function runMediaOrchestratorCycle(manual = false) {
-      if (mediaProbeInFlight && !manual) return;
-      mediaProbeInFlight = true;
-      mediaHealth.retryCount++;
-      const prevMode = mediaHealth.resolvedMode;
-      try {
-        const order = mediaHealth.manualModeOverride !== "AUTO"
-          ? [mediaHealth.manualModeOverride, ...MEDIA_MODES.filter((m) => m !== mediaHealth.manualModeOverride)]
-          : MEDIA_MODES;
-        for (const mode of order) {
-          if (!manual && !isModeAvailable(mode) && mode !== "MANUAL_HOLD") continue;
-          if (mode === "BRIDGE_WS") {
-            ensureMediaWebSocket();
-            if (mediaWs && mediaWs.readyState === WebSocket.OPEN) {
-              mediaHealth.resolvedMode = "BRIDGE_WS";
-              mediaHealth.lastProbeReason = "ws-stream";
-              break;
-            }
-          } else if (mode === "BRIDGE_HTTP") {
-            if (await probeBridgeHttp(manual)) break;
-          } else if (mode === "NATIVE_HOOK") {
-            if (probeNativeHook()) { mediaHealth.resolvedMode = "NATIVE_HOOK"; break; }
-          } else if (mode === "SESSION_CACHE") {
-            if (restoreMediaSession()) { mediaHealth.resolvedMode = "SESSION_CACHE"; mediaHealth.lastProbeReason = "cached-session"; break; }
-          } else {
-            mediaHealth.resolvedMode = "MANUAL_HOLD";
-            mediaHealth.lastProbeReason = "retrying-bridge";
-            break;
-          }
-        }
-        if (!isCardPopulated()) maybeAutoMockFallback();
-        if (prevMode !== mediaHealth.resolvedMode) {
-          log(`Media mode failover: ${prevMode} -> ${mediaHealth.resolvedMode} (${mediaHealth.lastProbeReason})`);
-        }
-        renderMediaCard();
-      } finally { mediaProbeInFlight = false; }
-    }
-
-    function sendMediaCommand(action) {
-      const msg = { type: "BK2_MEDIA_CMD", action, ts: Date.now() };
-      let dispatched = false;
-      try { if (mediaChannel) { mediaChannel.postMessage(msg); dispatched = true; } } catch {}
-      try { if (window.AndroidMediaBridge?.onMediaCommand) { window.AndroidMediaBridge.onMediaCommand(action); dispatched = true; } } catch {}
-      if (mediaWs && mediaWs.readyState === WebSocket.OPEN) { try { mediaWs.send(JSON.stringify(msg)); dispatched = true; } catch {} }
-      if ("mediaSession" in navigator) {
-        try {
-          if (action === "PLAY") navigator.mediaSession.playbackState = "playing";
-          if (action === "PAUSE") navigator.mediaSession.playbackState = "paused";
-        } catch {}
-      }
-      if (!dispatched) { mediaHealth.resolvedMode = "MANUAL_HOLD"; mediaHealth.lastProbeReason = "local-only-cmd"; }
-      renderMediaCard();
-      log(`Media cmd (${dispatched ? mediaHealth.resolvedMode : "LOCAL"}): ${action}`);
-    }
-
-    window.addEventListener("message", (ev) => { if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data, "NATIVE_HOOK"); });
-    window.addEventListener("storage", (ev) => {
-      if (ev.key === MEDIA_PUSH_KEY && ev.newValue) {
-        try { const p = JSON.parse(ev.newValue); if (p) applyExternalMediaPayload(p, "NATIVE_HOOK"); } catch {}
-      }
-      if (ev.key === MEDIA_STORAGE_KEY && ev.newValue) { try { applyExternalMediaPayload(JSON.parse(ev.newValue), "SESSION_CACHE"); } catch {} }
-      if (ev.key === "bk2_media_bridge_url") { mediaBridgeUrl = normalizeBridgeUrl(ev.newValue); if ($("media-bridge-url")) $("media-bridge-url").value = mediaBridgeUrl; }
-      if (ev.key === "bk2_map_night_mode") { mapNightMode = ev.newValue === "1"; syncNightModeUI(); }
-      if (ev.key === AUTO_MOCK_KEY) { autoMockEnabled = ev.newValue === "1"; syncAutoMockUI(); }
-    });
-    window.addEventListener("online", () => {
-      mediaHealth.modes.BRIDGE_HTTP.backoffUntilTs = 0;
-      mediaHealth.modes.BRIDGE_WS.backoffUntilTs = 0;
-      runMediaOrchestratorCycle(true);
-    });
-
-    $("media-bridge-url").addEventListener("change", (ev) => {
-      mediaBridgeUrl = normalizeBridgeUrl(ev.target.value);
-      ev.target.value = mediaBridgeUrl;
-      localStorage.setItem("bk2_media_bridge_url", mediaBridgeUrl);
-      MEDIA_MODES.forEach((m) => { mediaHealth.modes[m].backoffUntilTs = 0; mediaHealth.modes[m].streakFail = 0; });
-      runMediaOrchestratorCycle(true);
-    });
 
     $("btn-yt").onclick = () => {
-      log("Media: Launching YouTube Music");
+      setActiveMediaApp("YTM");
+      log("Media: Launched YouTube Music");
       window.open("https://music.youtube.com", "_blank", "noopener");
-      setTimeout(() => runMediaOrchestratorCycle(true), 1200);
     };
     $("btn-sp").onclick = () => {
-      log("Media: Launching Spotify");
+      setActiveMediaApp("SPOTIFY");
+      log("Media: Launched Spotify");
       window.open("https://open.spotify.com", "_blank", "noopener");
-      setTimeout(() => runMediaOrchestratorCycle(true), 1200);
     };
-    $("btn-media-prev").onclick = () => sendMediaCommand("PREV");
-    $("btn-media-play").onclick = () => {
-      mediaState.playing = !mediaState.playing;
-      persistMediaSession();
-      renderMediaCard();
-      sendMediaCommand(mediaState.playing ? "PLAY" : "PAUSE");
-    };
-    $("btn-media-next").onclick = () => sendMediaCommand("NEXT");
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === ACTIVE_MEDIA_KEY) {
+        activeMediaApp = ev.newValue || "";
+        renderMediaButtons();
+      }
+      if (ev.key === "bk2_map_night_mode") {
+        mapNightMode = ev.newValue === "1";
+        syncNightModeUI();
+      }
+    });
+    renderMediaButtons();
 
     $("btn-perm-refresh").onclick = refreshPermissionsStatus;
     $("btn-req-geo").onclick = () => {
@@ -1185,70 +793,7 @@
       log(`Notifications permission: ${res}`);
       refreshPermissionsStatus();
     };
-    $("btn-test-ytm").onclick = () => {
-      const title = ($("mock-ytm-title")?.value || "Trigger").trim() || "Trigger";
-      const artist = ($("mock-ytm-artist")?.value || "YTM Mock").trim() || "YTM Mock";
-      window.bk2BridgePush({ title, artist, packageName: "com.google.android.apps.youtube.music", playing: true, durationMs: 210000 });
-      log(`Pushed mock YTM track: ${title}`);
-    };
-    $("btn-toggle-automock").onclick = () => {
-      autoMockEnabled = !autoMockEnabled;
-      localStorage.setItem(AUTO_MOCK_KEY, autoMockEnabled ? "1" : "0");
-      syncAutoMockUI();
-      log(`Media auto-mock: ${autoMockEnabled ? "ON" : "OFF"}`);
-      if (autoMockEnabled) runMediaOrchestratorCycle(true);
-    };
-    $("btn-copy-hook").onclick = () => {
-      const snippet = `window.bk2BridgePush({title:"Trigger",artist:"YTM",packageName:"com.google.android.apps.youtube.music",playing:true,durationMs:210000})`;
-      navigator.clipboard?.writeText(snippet).catch(() => {});
-      log("Copied YTM bridge hook snippet to clipboard");
-    };
-
-    window.__HUD_MEDIA_TESTS__ = async function runMediaTests() {
-      const snap = { state: { ...mediaState }, mode: mediaHealth.resolvedMode };
-      const results = [];
-      const assert = (name, cond) => results.push({ name, pass: Boolean(cond) });
-
-      assert("normalizeBridgeUrl rejects JS snippet", normalizeBridgeUrl("window.bk2UpdateMedia({})") === "http://127.0.0.1:8765/media");
-      assert("sanitizeArtworkUrl blocks javascript:", sanitizeArtworkUrl("javascript:alert(1)") === "");
-      assert("applyExternalMediaPayload rejects empty obj", applyExternalMediaPayload({}) === false);
-
-      applyExternalMediaPayload({ title: "Midnight Drive", artist: "Spotify", packageName: "com.spotify.music", playing: true, durationMs: 180000 }, "NATIVE_HOOK");
-      assert("detectMediaApp identifies Spotify", detectMediaApp(mediaState) === "SPOTIFY" && $("media-title").textContent === "Midnight Drive");
-
-      const offlineOk = await probeBridgeHttp(false);
-      assert("probeBridgeHttp returns false when offline", offlineOk === false && mediaHealth.lastBridgeStatus === "OFFLINE");
-
-      Object.assign(mediaState, snap.state);
-      mediaHealth.resolvedMode = snap.mode;
-      renderMediaCard();
-
-      const passed = results.filter((r) => r.pass).length;
-      log(`Media tests: ${passed}/${results.length} passed`);
-      return results;
-    };
-    $("btn-run-media-tests").onclick = () => window.__HUD_MEDIA_TESTS__();
-
-    function scheduleMediaPoll() {
-      clearTimeout(mediaPollTimer);
-      const delay = !isCardPopulated() ? 1800 : (mediaState.playing ? 1500 : 3500);
-      mediaPollTimer = setTimeout(async () => {
-        await runMediaOrchestratorCycle(false);
-        if (mediaState.playing && mediaState.durationMs > 0) {
-          mediaState.positionMs = Math.min(mediaState.durationMs, mediaState.positionMs + delay);
-          renderMediaCard();
-        }
-        scheduleMediaPoll();
-      }, delay);
-    }
-
-    restoreMediaSession();
-    ingestUrlMediaSeed();
-    renderMediaCard();
     refreshPermissionsStatus();
-    runMediaOrchestratorCycle(false);
-    scheduleMediaPoll();
-    window.__HUD_MEDIA_HEALTH__ = () => ({ state: { ...mediaState }, health: JSON.parse(JSON.stringify(mediaHealth)) });
 
     // --- Telemetry & Zones ---
     function applyZones(rpm, tps) {
@@ -1265,47 +810,62 @@
       else if (tps > 0 && tps <= 22) tpsCard.classList.add("state-eco");
     }
     function applyBatteryState(volts) {
-      const card = $("batt-card"), valEl = $("batt-val"), statusEl = $("batt-status");
+      const el = $("top-batt");
+      if (!el) return;
       const fault = volts < 13 || volts > 15;
-      card.classList.toggle("batt-fault", fault);
-      valEl.classList.toggle("batt-fault", fault);
-      valEl.classList.toggle("batt-ok", !fault);
-      statusEl.textContent = volts <= 0.1 ? "NO BUS" : (volts < 13 ? "LOW VOLT" : (volts > 15 ? "OVER VOLT" : "NORMAL"));
+      el.classList.toggle("batt-ok", !fault);
+      el.textContent = `${Number(volts || 0).toFixed(1)}V`;
+      el.title = volts <= 0.1 ? "12V Bus: NO BUS" : (volts < 13 ? "12V Bus: LOW VOLT" : (volts > 15 ? "12V Bus: OVER VOLT" : "12V Bus: NORMAL"));
     }
     function applyOilWarmup(oilF, gear) {
-      const banner = $("oil-warmup");
-      $("oil-gear-tag").textContent = `GEAR ${gear || "--"}`;
-      if (typeof oilF === "number" && oilF < 180) { banner.classList.remove("ready"); $("oil-warmup-text").textContent = "OIL WARM-UP (<180°F)"; }
-      else { banner.classList.add("ready"); $("oil-warmup-text").textContent = "OIL AT TEMP"; }
+      const isReady = !(typeof oilF === "number" && oilF < 180);
+      const gearText = `GEAR ${gear || "--"}`;
+      const bannerText = isReady ? "OIL AT TEMP" : "OIL WARM-UP (<180°F)";
+
+      for (const suffix of ["", "-right"]) {
+        const banner = $(`oil-warmup${suffix}`);
+        const textEl = $(`oil-warmup-text${suffix}`);
+        const gearEl = $(`oil-gear-tag${suffix}`);
+        if (banner) banner.classList.toggle("ready", isReady);
+        if (textEl) textEl.textContent = bannerText;
+        if (gearEl) gearEl.textContent = gearText;
+      }
     }
-    function updateTelemetry({ rpm, mph, tps, coolantF, oilF, iatF, ambientF, volts, gear }) {
+    function updateTelemetry({ rpm, mph, tps, timingDeg, railPsi, coolantF, oilF, iatF, ambientF, volts, gear }) {
       $("rpm-val").textContent = Math.round(rpm || 0);
       $("speed-val").textContent = Math.round(mph || 0);
       $("tps-val").textContent = Math.round(tps || 0);
-      $("coolant-val").textContent = `${Math.round(coolantF || 0)}°F`;
-      $("oil-val").textContent = `${Math.round(oilF || 0)}°F`;
+      const tDeg = (typeof timingDeg === "number" && !Number.isNaN(timingDeg)) ? `${Math.round(timingDeg)}<span class="t-unit">°</span>` : `--<span class="t-unit">°</span>`;
+      const rPsi = (typeof railPsi === "number" && !Number.isNaN(railPsi)) ? `${Math.round(railPsi)}<span class="t-unit">PSI</span>` : `--<span class="t-unit">PSI</span>`;
+      $("timing-val").innerHTML = tDeg;
+      $("rail-val").innerHTML = rPsi;
+      const cText = `${Math.round(coolantF || 0)}°F`;
+      const oText = `${Math.round(oilF || 0)}°F`;
+      $("coolant-val").textContent = cText;
+      $("oil-val").textContent = oText;
+      if ($("coolant-val-right")) $("coolant-val-right").textContent = cText;
+      if ($("oil-val-right")) $("oil-val-right").textContent = oText;
       $("iat-val").textContent = `${Math.round(iatF || 0)}°F`;
       $("ambient-val").textContent = `${Math.round(ambientF || 0)}°F`;
       const vNum = Number(volts || 0);
-      $("batt-val").textContent = vNum.toFixed(1);
       applyBatteryState(vNum);
       $("rpm-bar").style.width = `${Math.min(100, Math.max(0, (rpm || 0) / 7000) * 100)}%`;
       $("tps-bar").style.width = `${Math.min(100, Math.max(0, tps || 0))}%`;
       applyZones(rpm || 0, tps || 0);
       applyOilWarmup(oilF || 0, gear);
     }
-    updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
+    updateTelemetry({ rpm: 0, mph: 0, tps: 0, timingDeg: 0, railPsi: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
 
     let demoOn = false, demoStart = 0;
     const gears = [
-      { gear: "1", t0: 0.0, t1: 1.4, s0: 0,  s1: 26, r0: 1100, r1: 6800, tps: 92, volts: 14.0 },
-      { gear: "2", t0: 1.4, t1: 3.1, s0: 26, s1: 44, r0: 4400, r1: 6800, tps: 96, volts: 13.8 },
-      { gear: "3", t0: 3.1, t1: 5.0, s0: 44, s1: 62, r0: 4700, r1: 6750, tps: 98, volts: 12.7 },
-      { gear: "4", t0: 5.0, t1: 7.2, s0: 62, s1: 78, r0: 4900, r1: 5800, tps: 78, volts: 15.3 },
-      { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
+      { gear: "1", t0: 0.0, t1: 1.4, s0: 0,  s1: 26, r0: 1100, r1: 6800, tps: 92, timing: 18, rail: 1480, volts: 14.0 },
+      { gear: "2", t0: 1.4, t1: 3.1, s0: 26, s1: 44, r0: 4400, r1: 6800, tps: 96, timing: 22, rail: 1890, volts: 13.8 },
+      { gear: "3", t0: 3.1, t1: 5.0, s0: 44, s1: 62, r0: 4700, r1: 6750, tps: 98, timing: 24, rail: 2110, volts: 12.7 },
+      { gear: "4", t0: 5.0, t1: 7.2, s0: 62, s1: 78, r0: 4900, r1: 5800, tps: 78, timing: 27, rail: 1760, volts: 15.3 },
+      { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  timing: 12, rail: 620,  volts: 14.2 }
     ];
 
-    // --- Flat Navigation Engine (v60) ---
+    // --- Flat Navigation Engine (v62) ---
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
     let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0, showBuildings3D = true;
     let gestureMode = "NONE", lockedAxis = null;
@@ -1944,6 +1504,7 @@
         const p = (elapsed - seg.t0) / (seg.t1 - seg.t0);
         updateTelemetry({
           rpm: seg.r0 + (seg.r1 - seg.r0) * p, mph: seg.s0 + (seg.s1 - seg.s0) * p, tps: seg.tps,
+          timingDeg: seg.timing, railPsi: seg.rail,
           coolantF: 192, oilF: 168, iatF: 64, ambientF: 41, volts: seg.volts, gear: seg.gear
         });
       }
@@ -1954,15 +1515,15 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=60", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v60)"); })
+        navigator.serviceWorker.register("./sw.js?v=62", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v62)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
 
     // --- OBD-II BLE ---
     let obdPollTimer = null, obdBusy = false, obdTranslatorMode = "AUTO", obdRawSamplesLogged = 0;
-    const obdState = { rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
+    const obdState = { rpm: 0, mph: 0, tps: 0, timingDeg: 0, railPsi: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" };
     const OBD_KNOWN_PROFILES = [
       { name: "ELM-FFF0 (GearWrench/ELM)", svc: "0000fff0-0000-1000-8000-00805f9b34fb" },
       { name: "ELM-FFE0 (HM-10/Veepeak)",   svc: "0000ffe0-0000-1000-8000-00805f9b34fb" },
@@ -2006,7 +1567,17 @@
         if (m) { const v = parseFloat(m[1]); if (v >= 5 && v <= 20) { obdState.volts = v; return true; } }
         return false;
       }
-      const mapPid = { "010C": ["0C", 2, (b) => obdState.rpm = ((b[0] * 256) + b[1]) / 4], "010D": ["0D", 1, (b) => obdState.mph = b[0] * 0.621371], "0111": ["11", 1, (b) => obdState.tps = (b[0] * 100) / 255], "0105": ["05", 1, (b) => obdState.coolantF = ((b[0] - 40) * 9) / 5 + 32], "010F": ["0F", 1, (b) => obdState.iatF = ((b[0] - 40) * 9) / 5 + 32], "0146": ["46", 1, (b) => obdState.ambientF = ((b[0] - 40) * 9) / 5 + 32], "015C": ["5C", 1, (b) => obdState.oilF = ((b[0] - 40) * 9) / 5 + 32] };
+      const mapPid = {
+        "010C": ["0C", 2, (b) => obdState.rpm = ((b[0] * 256) + b[1]) / 4],
+        "010D": ["0D", 1, (b) => obdState.mph = b[0] * 0.621371],
+        "0111": ["11", 1, (b) => obdState.tps = (b[0] * 100) / 255],
+        "010E": ["0E", 1, (b) => obdState.timingDeg = (b[0] / 2) - 64],
+        "0123": ["23", 2, (b) => obdState.railPsi = (((b[0] * 256) + b[1]) * 10) * 0.1450377],
+        "0105": ["05", 1, (b) => obdState.coolantF = ((b[0] - 40) * 9) / 5 + 32],
+        "010F": ["0F", 1, (b) => obdState.iatF = ((b[0] - 40) * 9) / 5 + 32],
+        "0146": ["46", 1, (b) => obdState.ambientF = ((b[0] - 40) * 9) / 5 + 32],
+        "015C": ["5C", 1, (b) => obdState.oilF = ((b[0] - 40) * 9) / 5 + 32]
+      };
       const spec = mapPid[cmd]; if (!spec) return false;
       const b = parseTranslatedPid(respText, spec[0], respBytes);
       if (b && b.length >= spec[1]) { spec[2](b); return true; }
@@ -2047,7 +1618,7 @@
         setTimeout(() => { if (resolveCmd === resolve) { const fb = { text: textBuf, bytes: byteBuf.slice() }; textBuf = ""; byteBuf = []; resolveCmd = null; resolve(fb); } }, 650);
       });
       for (const initCmd of ["ATZ", "ATE0", "ATL0", "ATH1", "ATSP0"]) await sendCmd(initCmd, "\r");
-      const pids = ["010C", "010D", "0111", "0105", "010F", "0146", "015C", "ATRV"];
+      const pids = ["010C", "010D", "0111", "010E", "0123", "0105", "010F", "0146", "015C", "ATRV"];
       let pIdx = 0;
       obdPollTimer = setInterval(async () => {
         if (obdBusy || demoOn) return; obdBusy = true;
@@ -2067,7 +1638,7 @@
         demoOn = !demoOn; demoStart = performance.now();
         $("btn-demo").textContent = demoOn ? "DEMO: ON" : "DEMO: OFF";
         $("btn-demo").classList.toggle("active", demoOn);
-        if (!demoOn && !window.__obdDevice?.gatt?.connected) updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
+        if (!demoOn && !window.__obdDevice?.gatt?.connected) updateTelemetry({ rpm: 0, mph: 0, tps: 0, timingDeg: 0, railPsi: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" });
       });
       bind("btn-search", () => { if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open"); else openSheet(true); });
       bind("aa-close", () => $("aa-sheet")?.classList.remove("open"));
@@ -2093,7 +1664,7 @@
         if (window.__obdDevice && window.__obdDevice.gatt?.connected) {
           stopObdPolling(); try { window.__obdDevice.gatt.disconnect(); } catch {}
           window.__obdDevice = null; btn?.classList.remove("active"); if (statusEl) statusEl.textContent = "OBD: IDLE";
-          updateTelemetry({ rpm: 0, mph: 0, tps: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" }); return;
+          updateTelemetry({ rpm: 0, mph: 0, tps: 0, timingDeg: 0, railPsi: 0, coolantF: 0, oilF: 0, iatF: 0, ambientF: 0, volts: 0, gear: "--" }); return;
         }
         if (!navigator.bluetooth) { const sim = !btn?.classList.contains("active"); btn?.classList.toggle("active", sim); if (statusEl) statusEl.textContent = sim ? "OBD: SIM LINK" : "OBD: IDLE"; return; }
         try {
@@ -2109,13 +1680,12 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v60",
+      version: "v62",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewYawDeg, showBuildings3D, mapNightMode, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
       routeActive: Boolean(activeRoute),
-      mediaMode: mediaHealth.resolvedMode,
-      mediaRetryCount: mediaHealth.retryCount,
+      activeMediaApp,
       watchdogTicks: hudMountState.watchdogTicks
     });
 
@@ -2136,7 +1706,7 @@
         lastFrameTs = performance.now();
         runOrderedHudMount("visibility");
         refreshPermissionsStatus();
-        runMediaOrchestratorCycle(true);
+        renderMediaButtons();
       }
     });
 
