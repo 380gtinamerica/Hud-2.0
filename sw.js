@@ -1,11 +1,11 @@
-const CACHE_NAME = "bk2-hud-v77";
+const CACHE_NAME = "bk2-hud-v78";
 const ASSETS = [
   "./",
-  "./index.html?v=77",
-  "./hud.css?v=77",
-  "./obd-engine.js?v=77",
-  "./map-engine.js?v=77",
-  "./manifest.json?v=77",
+  "./index.html?v=78",
+  "./hud.css?v=78",
+  "./obd-engine.js?v=78",
+  "./map-engine.js?v=78",
+  "./manifest.json?v=78",
   "./icon-192.png"
 ];
 
