@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=81" />
+  <link rel="manifest" href="./manifest.json?v=82" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v81</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v82</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=81" />
+  <link rel="stylesheet" href="./hud.css?v=82" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -216,8 +216,8 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=81";
-    import { MapEngine } from "./map-engine.js?v=81";
+    import { ObdEngine } from "./obd-engine.js?v=82";
+    import { MapEngine } from "./map-engine.js?v=82";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -338,6 +338,7 @@
       document.body.classList.toggle("stealth-mode", stealthOn);
       $("btn-stealth").classList.toggle("active", stealthOn);
       $("hud-grid").classList.toggle("swapped", swapped);
+      $("btn-terrain").classList.toggle("active", !mapEngine.userLocked2D && mapEngine.terrainEnabled);
     }
     syncSettings();
 
@@ -375,29 +376,44 @@
     }
 
     function attachColumnSwipe(el) {
-      let startX = 0, startY = 0, tracking = false, fired = false;
+      let startX = 0, startY = 0, pointerId = null, tracking = false, fired = false, captured = false;
+      const release = () => {
+        if (captured && pointerId !== null) {
+          try { el.releasePointerCapture(pointerId); } catch {}
+        }
+        tracking = false;
+        fired = false;
+        captured = false;
+        pointerId = null;
+      };
       el.addEventListener("pointerdown", (e) => {
         if (e.target.closest("button, input, .media-card")) return;
         startX = e.clientX;
         startY = e.clientY;
+        pointerId = e.pointerId;
         tracking = true;
         fired = false;
-        try { el.setPointerCapture(e.pointerId); } catch {}
+        captured = false;
       });
       el.addEventListener("pointermove", (e) => {
-        if (!tracking || fired || isSwapping) return;
+        if (!tracking || fired || isSwapping || e.pointerId !== pointerId) return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
+        if (!captured && Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          captured = true;
+          try { el.setPointerCapture(pointerId); } catch {}
+        }
         if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.15) {
           fired = true;
-          tracking = false;
+          const dir = dx > 0 ? "right" : "left";
+          release();
           log(`Swipe swap: dx=${Math.round(dx)} dy=${Math.round(dy)}`);
-          swapColumnsAnimated(dx > 0 ? "right" : "left");
+          swapColumnsAnimated(dir);
         }
       });
-      const endGesture = () => { tracking = false; fired = false; };
-      el.addEventListener("pointerup", endGesture);
-      el.addEventListener("pointercancel", endGesture);
+      el.addEventListener("pointerup", release);
+      el.addEventListener("pointercancel", release);
+      el.addEventListener("lostpointercapture", release);
     }
     attachColumnSwipe($("col-left"));
     attachColumnSwipe($("col-right"));
@@ -423,16 +439,41 @@
     $("btn-settings").onclick = (e) => { e.stopPropagation(); const o = !$("settings-menu").classList.contains("open"); closeDrawers(); if (o) { syncSettings(); $("settings-menu").classList.add("open"); } };
     document.addEventListener("click", (e) => { if (!e.target.closest("#settings-menu, .btn-glove")) $("settings-menu").classList.remove("open"); });
 
-    $("btn-ble").onclick = $("set-ble").onclick = () => obd.connectBle(false);
+    const toggle3dMode = () => {
+      try {
+        mapEngine.userLocked2D = !mapEngine.userLocked2D;
+        mapEngine.terrainEnabled = !mapEngine.userLocked2D;
+        mapEngine.evaluateMode();
+        mapEngine.applyLayers();
+      } catch (err) {
+        log(`3D toggle err: ${err?.message || err}`);
+      } finally {
+        syncSettings();
+      }
+    };
+    $("btn-terrain").onclick = toggle3dMode;
+    $("set-terrain").onclick = () => {
+      try {
+        mapEngine.terrainEnabled = !mapEngine.terrainEnabled;
+        mapEngine.applyLayers();
+      } catch (err) {
+        log(`Terrain err: ${err?.message || err}`);
+      } finally {
+        syncSettings();
+      }
+    };
+
+    $("btn-ble").onclick = () => obd.connectBle(false);
+    $("set-ble").onclick = () => obd.connectBle(false);
     $("set-batch").onclick = () => { obd.batchSupported = !obd.batchSupported; syncSettings(); };
     $("set-torque").onclick = () => { obd.startTorqueBridge(); syncSettings(); };
     $("set-diag").onclick = () => { closeDrawers(); $("diag-drawer").classList.add("open"); };
     $("set-perms").onclick = () => { closeDrawers(); $("perm-drawer").classList.add("open"); };
     $("set-log").onclick = () => { closeDrawers(); $("drawer").classList.add("open"); };
-    $("btn-stealth").onclick = $("set-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
+    $("btn-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
+    $("set-stealth").onclick = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
     $("set-swap").onclick = () => swapColumnsAnimated("toggle");
     $("set-audio").onclick = () => { obd.audioEnabled = !obd.audioEnabled; localStorage.setItem("bk2_audio", obd.audioEnabled ? "1" : "0"); syncSettings(); };
-    $("btn-terrain").onclick = $("set-terrain").onclick = () => { mapEngine.terrainEnabled = !mapEngine.terrainEnabled; $("btn-terrain").classList.toggle("active", mapEngine.terrainEnabled); mapEngine.applyLayers(); syncSettings(); };
     $("set-map-fallback").onclick = () => { mapEngine.userLocked2D = !mapEngine.userLocked2D; mapEngine.evaluateMode(); syncSettings(); };
     $("set-zoom").onclick = () => { mapEngine.manualZoom = mapEngine.manualZoom == null ? 17.5 : null; syncSettings(); };
     $("btn-zoom-in").onclick = () => { mapEngine.manualZoom = Math.min(19, (mapEngine.map?.getZoom() || 17) + 0.6); mapEngine.applyCamera(); syncSettings(); };
@@ -486,9 +527,10 @@
       }, 140);
       syncSettings();
     };
-    $("btn-demo").onclick = $("set-demo").onclick = toggleDemo;
+    $("btn-demo").onclick = () => toggleDemo();
+    $("set-demo").onclick = () => toggleDemo();
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=81", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=82", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
