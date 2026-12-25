@@ -1,259 +1,523 @@
-export const DTC_DICT = {
-  P0133: "O2 Sensor Circuit Slow Response (Bank 1 Sensor 1)",
-  P0300: "Random/Multiple Cylinder Misfire Detected",
-  P0420: "Catalyst System Efficiency Below Threshold (Bank 1)",
+const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const NUS_TX_CHAR = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+const NUS_RX_CHAR = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+const COMMON_BLE_SERVICES = [
+  NUS_SERVICE,
+  "0000fff0-0000-1000-8000-00805f9b34fb",
+  "0000ffe0-0000-1000-8000-00805f9b34fb",
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+  "0000abf0-0000-1000-8000-00805f9b34fb",
+  "000018f0-0000-1000-8000-00805f9b34fb",
+  "0000fee0-0000-1000-8000-00805f9b34fb"
+];
+
+const PID_SPECS = [
+  { pid: "010C", key: "rpm", min: 0, max: 9000 },
+  { pid: "010D", key: "mph", min: 0, max: 220 },
+  { pid: "0105", key: "coolantF", min: -40, max: 300 },
+  { pid: "010F", key: "iatF", min: -40, max: 260 },
+  { pid: "0111", key: "tps", min: 0, max: 100 },
+  { pid: "010E", key: "timing", min: -64, max: 64 },
+  { pid: "0123", key: "rail", min: 0, max: 35000 },
+  { pid: "0142", key: "volts", min: 5, max: 19 },
+  { pid: "0146", key: "ambientF", min: -40, max: 160 },
+  { pid: "015C", key: "oilF", min: -40, max: 330 },
+  { pid: "0104", key: "load", min: 0, max: 100 },
+  { pid: "010B", key: "mapKpa", min: 0, max: 260 },
+  { pid: "0110", key: "mafGs", min: 0, max: 500 }
+];
+
+class RingBuffer {
+  constructor(size = 100) {
+    this.size = size;
+    this.buf = new Float32Array(size);
+    this.idx = 0;
+    this.count = 0;
+  }
+  push(v) {
+    this.buf[this.idx] = v;
+    this.idx = (this.idx + 1) % this.size;
+    this.count = Math.min(this.size, this.count + 1);
+  }
+  forEachOrdered(fn) {
+    const n = this.count;
+    const start = (this.idx - n + this.size) % this.size;
+    for (let i = 0; i < n; i++) fn(this.buf[(start + i) % this.size], i, n);
+  }
+}
+
+const DTC_DICT = {
+  P0133: "O2 Sensor Slow Response (B1S1)",
+  P0300: "Random/Multiple Cylinder Misfire",
+  P0420: "Catalyst System Efficiency Below Threshold",
   P0171: "System Too Lean (Bank 1)",
-  P0115: "Engine Coolant Temperature Circuit Malfunction"
+  P0115: "Engine Coolant Temp Circuit"
 };
 
-export class RingBuffer {
-  constructor(cap) { this.cap = cap; this.buf = new Float32Array(cap); this.idx = 0; this.len = 0; }
-  push(v) { this.buf[this.idx] = v; this.idx = (this.idx + 1) % this.cap; if (this.len < this.cap) this.len++; }
-  forEachOrdered(fn) {
-    const start = this.len < this.cap ? 0 : this.idx;
-    for (let i = 0; i < this.len; i++) fn(this.buf[(start + i) % this.cap], i, this.len);
-  }
-}
-
-export function parseElmDtcHex(raw) {
-  const bytes = (raw.toUpperCase().match(/[0-9A-F]{2}/g) || []);
-  const codes = [];
-  for (let i = 0; i < bytes.length - 1; i++) {
-    if (bytes[i] === "43" || bytes[i] === "47") {
-      for (let j = i + 1; j + 1 < bytes.length; j += 2) {
-        const b1 = parseInt(bytes[j], 16), b2 = parseInt(bytes[j + 1], 16);
-        if (b1 === 0 && b2 === 0) continue;
-        const prefix = ["P", "C", "B", "U"][(b1 >> 6) & 3];
-        const code = `${prefix}${((b1 >> 4) & 3)}${(b1 & 0x0f).toString(16)}${b2.toString(16).padStart(2, "0")}`.toUpperCase();
-        codes.push({ code, desc: DTC_DICT[code] || "Manufacturer / Generic OBD2 Fault" });
-      }
-      break;
-    }
-  }
-  return codes;
-}
-
-export function parsePidBatchHex(rawHex) {
-  const clean = rawHex.toUpperCase().replace(/[^0-9A-F]/g, "");
-  const out = {};
-  for (let i = 0; i <= clean.length - 6; i += 2) {
-    if (clean.slice(i, i + 2) === "41") {
-      const pid = clean.slice(i + 2, i + 4);
-      if (pid === "0C" && i + 8 <= clean.length) {
-        out.rpm = ((parseInt(clean.slice(i + 4, i + 6), 16) * 256) + parseInt(clean.slice(i + 6, i + 8), 16)) / 4;
-        i += 6;
-      } else if (pid === "0D" && i + 6 <= clean.length) {
-        out.mph = parseInt(clean.slice(i + 4, i + 6), 16) * 0.621371;
-        i += 4;
-      } else if (pid === "05" && i + 6 <= clean.length) {
-        out.coolantF = (parseInt(clean.slice(i + 4, i + 6), 16) - 40) * 1.8 + 32;
-        i += 4;
-      } else if (pid === "0F" && i + 6 <= clean.length) {
-        out.iatF = (parseInt(clean.slice(i + 4, i + 6), 16) - 40) * 1.8 + 32;
-        i += 4;
-      }
-    }
-  }
-  return out;
-}
-
 export class ObdEngine {
-  constructor({ onFrame, onLog, onQueueChange, onStateChange, onDtcs }) {
+  constructor({ onFrame, onLog, onQueueChange, onDtcs, onStateChange, onCapabilities } = {}) {
     this.onFrame = onFrame;
     this.onLog = onLog;
     this.onQueueChange = onQueueChange;
-    this.onStateChange = onStateChange;
     this.onDtcs = onDtcs;
+    this.onStateChange = onStateChange;
+    this.onCapabilities = onCapabilities;
+
+    this.device = null;
+    this.server = null;
+    this.txChar = null;
+    this.rxChar = null;
+    this.connected = false;
+    this.manualDisconnect = false;
+    this.reconnectTimer = null;
+    this.reconnectAttempt = 0;
 
     this.queue = [];
     this.busy = false;
-    this.promptResolve = null;
-    this.txChar = null;
-    this.connected = false;
-    this.batchSupported = true;
-    this.backoffMs = 2000;
-    this.reconnectTimer = null;
+    this.promptWaiter = null;
+    this.rxBuffer = "";
+    this.lastCmd = "";
+    this.batchSupported = false;
+    this.supportedPids = new Set();
     this.pollTimer = null;
     this.torqueTimer = null;
-    this.torqueUrl = localStorage.getItem("bk2_torque_url") || "http://localhost:8080/json";
-    this.ema = { rpm: 0, mph: 0, tps: 0 };
-    this.alpha = 0.25;
-    this.coolantAlert = false;
-    this.lastPacketTs = 0;
     this.audioEnabled = localStorage.getItem("bk2_audio") !== "0";
-    this.audioCtx = null;
-    this.lastChimeTs = 0;
-    this.lastSpeakTs = 0;
+    this.lastPacketTs = 0;
+    this.lastCmdSentAt = 0;
+    this.rawLogCount = 0;
+
+    this.capabilities = {
+      elmReady: false,
+      mode01: true,
+      mode03: "unknown",
+      mode04: "unknown",
+      mode06: "unknown",
+      mode07: "unknown",
+      pids: Object.fromEntries(PID_SPECS.map((p) => [p.key, "unknown"]))
+    };
+
+    this._sampleWindow = new Map();
     this.history = new RingBuffer(100);
-    this.maint = JSON.parse(localStorage.getItem("bk2_maint") || "null") || [
-      { id: "oil", name: "Synthetic Oil", rem: 3580, interval: 5000 },
-      { id: "tire", name: "Tire Rotation", rem: 380, interval: 6000 },
-      { id: "diff", name: "Trans / Diff Fluid", rem: 17600, interval: 30000 },
-      { id: "plugs", name: "Iridium Spark Plugs", rem: 24500, interval: 45000 }
+    this.ema = { rpm: 0, tps: 0 };
+    this.state = {
+      rpm: 0, mph: 0, tps: 0, timing: 0, rail: 0,
+      coolantF: 0, oilF: null, iatF: 0, ambientF: null,
+      volts: 0, load: 0, mapKpa: 0, mafGs: 0,
+      gear: "--", rttMs: null, coolantAlert: false, verifiedCount: 0
+    };
+
+    this.maint = [
+      { name: "Engine Oil & Filter", rem: 3200, interval: 5000 },
+      { name: "Air Filter / Intake", rem: 9400, interval: 15000 },
+      { name: "Brake Fluid Flush", rem: 14000, interval: 24000 }
     ];
+
+    this._bindAutoReconnectTriggers();
+  }
+
+  log(msg) { this.onLog?.(msg); }
+  emitQueue() { this.onQueueChange?.(this.queue.length); }
+  emitState() { this.onStateChange?.(); }
+  emitCaps() { this.onCapabilities?.({ ...this.capabilities, pids: { ...this.capabilities.pids } }); }
+
+  resetCapabilities() {
+    this.supportedPids.clear();
+    this.capabilities.mode03 = "unknown";
+    this.capabilities.mode04 = "unknown";
+    this.capabilities.mode06 = "unknown";
+    this.capabilities.mode07 = "unknown";
+    for (const spec of PID_SPECS) this.capabilities.pids[spec.key] = "unknown";
+    this.emitCaps();
+    if (this.connected) this._initElm327();
+  }
+
+  _bindAutoReconnectTriggers() {
+    const trySilent = () => {
+      if (!this.connected && !this.manualDisconnect && navigator.onLine !== false) {
+        this.tryPermittedReconnect();
+      }
+    };
+    window.addEventListener("online", trySilent);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") trySilent();
+    });
+    setTimeout(trySilent, 800);
+  }
+
+  async tryPermittedReconnect() {
+    if (this.connected || this.manualDisconnect) return false;
+    try {
+      if (typeof navigator.bluetooth?.getDevices === "function") {
+        const permitted = await navigator.bluetooth.getDevices();
+        const match = permitted.find((d) => /ad20|gwscan|obd|elm|vlink/i.test(d.name || "")) || permitted[0];
+        if (match) {
+          this.device = match;
+          this.device.removeEventListener("gattserverdisconnected", this._onDisconnected);
+          this.device.addEventListener("gattserverdisconnected", this._onDisconnected);
+          await this.connectBle(true);
+          return true;
+        }
+      }
+    } catch {}
+    return false;
+  }
+
+  async connectBle(isAuto = false) {
+    if (!navigator.bluetooth) {
+      this.log("Web Bluetooth unavailable in this browser.");
+      return;
+    }
+    this.manualDisconnect = false;
+    clearTimeout(this.reconnectTimer);
+
+    try {
+      if (!this.device || !isAuto) {
+        this.device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: COMMON_BLE_SERVICES
+        });
+        this.device.removeEventListener("gattserverdisconnected", this._onDisconnected);
+        this.device.addEventListener("gattserverdisconnected", this._onDisconnected);
+      }
+
+      this.log(`Connecting BLE: ${this.device.name || this.device.id}`);
+      this.server = await this.device.gatt.connect();
+      const { tx, rx, serviceUuid } = await this._discoverUart(this.server);
+      if (!tx) throw new Error("No writable BLE UART characteristic found.");
+
+      this.txChar = tx;
+      this.rxChar = rx;
+      if (this.rxChar?.startNotifications) {
+        await this.rxChar.startNotifications();
+        this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
+        this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
+      }
+
+      this.connected = true;
+      this.reconnectAttempt = 0;
+      this.rawLogCount = 0;
+      this.rxBuffer = "";
+      this.queue = [];
+      this.resetCapabilities();
+      this.log(`BLE ready via ${serviceUuid}`);
+      this.emitState();
+
+      await this._initElm327();
+      this._startPolling();
+    } catch (err) {
+      this.connected = false;
+      this.emitState();
+      this.log(`BLE err: ${err?.message || err}`);
+      if (!this.manualDisconnect) this._scheduleReconnect();
+    }
+  }
+
+  async _discoverUart(server) {
+    try {
+      const nus = await server.getPrimaryService(NUS_SERVICE);
+      const tx = await nus.getCharacteristic(NUS_TX_CHAR);
+      const rx = await nus.getCharacteristic(NUS_RX_CHAR);
+      return { tx, rx, serviceUuid: "Nordic UART (NUS)" };
+    } catch {}
+
+    let services = [];
+    try {
+      services = await server.getPrimaryServices();
+    } catch {
+      for (const uuid of COMMON_BLE_SERVICES) {
+        try { services.push(await server.getPrimaryService(uuid)); } catch {}
+      }
+    }
+
+    for (const svc of services) {
+      let chars = [];
+      try { chars = await svc.getCharacteristics(); } catch { continue; }
+      const writeChar = chars.find((c) => c.properties.writeWithoutResponse || c.properties.write);
+      const notifyChar = chars.find((c) => c.properties.notify || c.properties.indicate);
+      if (writeChar) return { tx: writeChar, rx: notifyChar || writeChar, serviceUuid: svc.uuid };
+    }
+    return { tx: null, rx: null, serviceUuid: "none" };
+  }
+
+  _onDisconnected = () => {
+    this.connected = false;
+    this._stopPolling();
+    this._resolvePrompt();
+    this.log("BLE disconnected — reconnecting when discoverable.");
+    this.emitState();
+    if (!this.manualDisconnect) this._scheduleReconnect();
+  };
+
+  _scheduleReconnect() {
+    clearTimeout(this.reconnectTimer);
+    const delay = Math.min(10000, 1000 * Math.pow(1.45, this.reconnectAttempt++));
+    this.reconnectTimer = setTimeout(async () => {
+      if (this.connected || this.manualDisconnect) return;
+      const reconnected = await this.tryPermittedReconnect();
+      if (!reconnected && this.device) this.connectBle(true);
+    }, delay);
+  }
+
+  _onNotify = (ev) => {
+    const chunk = new TextDecoder().decode(ev.target.value);
+    if (this.rawLogCount < 16) {
+      this.rawLogCount++;
+      this.log(`RX: ${JSON.stringify(chunk)}`);
+    }
+    this.rxBuffer += chunk;
+    if (this.rxBuffer.includes(">")) {
+      const parts = this.rxBuffer.split(">");
+      this.rxBuffer = parts.pop() || "";
+      for (const raw of parts) {
+        const cleaned = raw.replace(/[\r\n]/g, " ").trim();
+        if (cleaned) this._parseElmResponse(cleaned);
+      }
+      this._resolvePrompt();
+    } else if (/[\r\n]/.test(this.rxBuffer)) {
+      const lines = this.rxBuffer.split(/[\r\n]+/);
+      this.rxBuffer = lines.pop() || "";
+      for (const line of lines) {
+        const cleaned = line.trim();
+        if (cleaned) this._parseElmResponse(cleaned);
+      }
+    }
+  };
+
+  _resolvePrompt() {
+    if (this.promptWaiter) {
+      const fn = this.promptWaiter;
+      this.promptWaiter = null;
+      fn();
+    }
   }
 
   enqueue(cmd) {
-    return new Promise((resolve) => {
-      this.queue.push({ cmd, resolve });
-      this.onQueueChange?.(this.queue.length);
-      this.drain();
+    const norm = String(cmd).trim().toUpperCase();
+    if (norm === "03" && this.capabilities.mode03 === "unsupported") return;
+    if (norm === "04" && this.capabilities.mode04 === "unsupported") return;
+    if (norm === "06" && this.capabilities.mode06 === "unsupported") return;
+    if (norm === "07" && this.capabilities.mode07 === "unsupported") return;
+    this.queue.push(norm);
+    this.emitQueue();
+    this._drainQueue();
+  }
+
+  async _drainQueue() {
+    if (this.busy || !this.connected || !this.txChar || !this.queue.length) return;
+    this.busy = true;
+    while (this.connected && this.queue.length) {
+      const cmd = this.queue.shift();
+      this.emitQueue();
+      await this._writeCmd(cmd);
+    }
+    this.busy = false;
+    this.emitQueue();
+  }
+
+  async _writeCmd(cmd) {
+    this.lastCmd = cmd;
+    const payload = new TextEncoder().encode(`${cmd}\r`);
+    this.lastCmdSentAt = performance.now();
+    try {
+      if (this.txChar.properties.writeWithoutResponse && typeof this.txChar.writeValueWithoutResponse === "function") {
+        await this.txChar.writeValueWithoutResponse(payload);
+      } else {
+        await this.txChar.writeValue(payload);
+      }
+    } catch (err) {
+      this.log(`TX fail (${cmd}): ${err?.message || err}`);
+      return;
+    }
+
+    const waitMs = cmd === "ATZ" ? 1500 : 650;
+    await new Promise((resolve) => {
+      const t = setTimeout(() => {
+        if (this.promptWaiter === done) this.promptWaiter = null;
+        resolve();
+      }, waitMs);
+      const done = () => { clearTimeout(t); resolve(); };
+      this.promptWaiter = done;
     });
   }
 
-  async drain() {
-    if (this.busy || !this.queue.length) return;
-    this.busy = true;
-    const { cmd, resolve } = this.queue.shift();
-    this.onQueueChange?.(this.queue.length);
-    if (!this.txChar) { this.busy = false; resolve(""); return; }
-    try {
-      const waitPrompt = new Promise((r) => {
-        this.promptResolve = r;
-        setTimeout(() => { if (this.promptResolve === r) { this.promptResolve = null; r(""); } }, 900);
-      });
-      const bytes = new TextEncoder().encode(cmd + "\r");
-      await (this.txChar.writeValueWithoutResponse?.(bytes) ?? this.txChar.writeValue(bytes));
-      resolve(await waitPrompt);
-    } catch { resolve(""); }
-    this.busy = false;
-    this.drain();
-  }
-
-  handleNotifyText(txt) {
-    if (this.promptResolve && txt.includes(">")) {
-      const r = this.promptResolve; this.promptResolve = null; r(txt);
+  async _initElm327() {
+    for (const cmd of ["ATZ", "ATE0", "ATL0", "ATS0", "ATSP0", "ATRV", "0100", "0120", "0140", "03", "07"]) {
+      this.queue.push(cmd);
     }
-    if (txt.includes("43") || txt.includes("47")) {
-      const codes = parseElmDtcHex(txt);
-      if (codes.length) this.onDtcs?.(codes);
+    this.emitQueue();
+    this._drainQueue();
+  }
+
+  _markBitmapPids(basePid, hexData) {
+    const mask = parseInt(hexData.slice(0, 8), 16);
+    if (!Number.isFinite(mask)) return;
+    const baseNum = parseInt(basePid.slice(2), 16);
+    for (let bit = 0; bit < 32; bit++) {
+      if ((mask >>> (31 - bit)) & 1) {
+        const pidHex = `01${(baseNum + bit + 1).toString(16).toUpperCase().padStart(2, "0")}`;
+        this.supportedPids.add(pidHex);
+      }
     }
-  }
-
-  scheduleReconnect() {
-    if (this.reconnectTimer || this.connected) return;
-    this.reconnectTimer = setTimeout(async () => {
-      this.reconnectTimer = null;
-      this.onLog?.(`BLE reconnect (${this.backoffMs}ms)`);
-      this.backoffMs = Math.min(30000, this.backoffMs * 2);
-      await this.connectBle(true);
-    }, this.backoffMs);
-  }
-
-  async connectBle(silent = false) {
-    if (!navigator.bluetooth) { this.onLog?.("WebBluetooth unavailable"); return; }
-    try {
-      const dev = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: ["0000fff0-0000-1000-8000-00805f9b34fb", "e7810a71-73ae-499d-8c15-faa9aef0c3f2"]
-      });
-      dev.addEventListener("gattserverdisconnected", () => {
-        this.connected = false; this.txChar = null; this.stopPolling();
-        this.onStateChange?.(); this.scheduleReconnect();
-      });
-      const server = await dev.gatt.connect();
-      const svc = await server.getPrimaryService("0000fff0-0000-1000-8000-00805f9b34fb").catch(() => null);
-      const chars = svc ? await svc.getCharacteristics() : [];
-      this.txChar = chars.find((c) => c.properties.write || c.properties.writeWithoutResponse) || null;
-      const rx = chars.find((c) => c.properties.notify);
-      if (rx) {
-        await rx.startNotifications();
-        rx.addEventListener("characteristicvaluechanged", (e) => this.handleNotifyText(new TextDecoder().decode(e.target.value)));
-      }
-      this.connected = true; this.backoffMs = 2000;
-      for (const init of ["AT Z", "AT E0", "AT SP 0", "0100"]) await this.enqueue(init);
-      this.startPolling();
-      this.onStateChange?.();
-      if (!silent) this.onLog?.(`ELM327 ready: ${dev.name || dev.id}`);
-    } catch (e) {
-      if (!silent) this.onLog?.(`BLE error: ${e.message}`);
-      this.scheduleReconnect();
+    for (const spec of PID_SPECS) {
+      if (this.supportedPids.has(spec.pid)) this.capabilities.pids[spec.key] = "supported";
     }
+    this.emitCaps();
   }
 
-  startPolling() {
-    this.stopPolling();
-    this.pollTimer = setInterval(async () => {
-      if (!this.connected) return;
-      const t0 = performance.now();
-      let raw = "";
-      if (this.batchSupported) {
-        raw = await this.enqueue("010C0D050F");
-        if (/NO DATA|ERROR|\?/i.test(raw)) { this.batchSupported = false; this.onStateChange?.(); }
-      }
-      if (!this.batchSupported) {
-        const parts = await Promise.all(["010C", "010D", "0105", "010F"].map((c) => this.enqueue(c)));
-        raw = parts.join(" ");
-      }
-      const p = parsePidBatchHex(raw);
-      this.ingest({
-        rpm: p.rpm ?? this.ema.rpm,
-        mph: p.mph ?? this.ema.mph,
-        tps: this.ema.tps,
-        coolantF: p.coolantF ?? 194,
-        iatF: p.iatF ?? 52,
-        volts: 14.1,
-        rttMs: Math.round(performance.now() - t0)
-      });
-    }, 180);
+  _startPolling() {
+    this._stopPolling();
+    let i = 0;
+    this.pollTimer = setInterval(() => {
+      if (!this.connected || this.queue.length > 4) return;
+      const activeSpecs = PID_SPECS.filter((s) => this.capabilities.pids[s.key] !== "unsupported");
+      if (!activeSpecs.length) return;
+      this.enqueue(activeSpecs[i++ % activeSpecs.length].pid);
+    }, 200);
   }
 
-  stopPolling() { if (this.pollTimer) { clearInterval(this.pollTimer); this.pollTimer = null; } }
+  _stopPolling() {
+    clearInterval(this.pollTimer);
+    this.pollTimer = null;
+  }
 
   startTorqueBridge() {
-    if (this.torqueTimer) return;
+    if (this.torqueTimer) {
+      clearInterval(this.torqueTimer);
+      this.torqueTimer = null;
+      this.emitState();
+      return;
+    }
     this.torqueTimer = setInterval(async () => {
       try {
-        const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(800) : undefined;
-        const r = await fetch(this.torqueUrl, { signal });
+        const r = await fetch("http://127.0.0.1:8080/torque", { cache: "no-store" });
         if (!r.ok) return;
-        const j = await r.json();
-        this.ingest({
-          rpm: Number(j.rpm ?? 0), mph: Number(j.mph ?? 0), tps: Number(j.tps ?? 0),
-          timing: Number(j.timing ?? 0), rail: Number(j.rail ?? 0),
-          coolantF: Number(j.coolantF ?? 194), oilF: Number(j.oilF ?? 180),
-          iatF: Number(j.iatF ?? 52), ambientF: Number(j.ambientF ?? 52),
-          volts: Number(j.volts ?? 14.1), gear: j.gear || "--", rttMs: 12
-        });
+        this.ingest(await r.json());
       } catch {}
     }, 500);
+    this.emitState();
   }
 
-  playChime(freq = 880, dur = 0.16) {
-    if (!this.audioEnabled || performance.now() - this.lastChimeTs < 1200) return;
-    this.lastChimeTs = performance.now();
-    const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
-    this.audioCtx = this.audioCtx || new Ctx();
-    if (this.audioCtx.state === "suspended") this.audioCtx.resume().catch(() => {});
-    const osc = this.audioCtx.createOscillator(), gain = this.audioCtx.createGain();
-    osc.type = "triangle"; osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.001, this.audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.14, this.audioCtx.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, this.audioCtx.currentTime + dur);
-    osc.connect(gain); gain.connect(this.audioCtx.destination);
-    osc.start(); osc.stop(this.audioCtx.currentTime + dur + 0.02);
+  _verifyReading(key, value) {
+    const spec = PID_SPECS.find((p) => p.key === key);
+    if (spec && (typeof value !== "number" || !Number.isFinite(value) || value < spec.min || value > spec.max)) {
+      return { verified: false, value: null };
+    }
+    const win = this._sampleWindow.get(key) || [];
+    win.push(value);
+    if (win.length > 3) win.shift();
+    this._sampleWindow.set(key, win);
+
+    if (win.length < 3) return { verified: false, value: win[win.length - 1] };
+    const sorted = [...win].sort((a, b) => a - b);
+    const spread = Math.max(...win) - Math.min(...win);
+    const tol = key === "rpm" ? 350 : key === "rail" ? 450 : 8;
+    return { verified: spread <= tol, value: sorted[1] };
   }
 
-  speak(text) {
-    if (!this.audioEnabled || !("speechSynthesis" in window) || performance.now() - this.lastSpeakTs < 12000) return;
-    this.lastSpeakTs = performance.now();
-    const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = 0.85;
-    window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+  _parseElmResponse(line) {
+    if (/ELM327|OK/i.test(line)) {
+      this.capabilities.elmReady = true;
+      this.emitCaps();
+    }
+
+    if (/NO DATA|ERROR|\?|UNABLE TO CONNECT|BUS INIT.*ERROR/i.test(line)) {
+      const cmd = this.lastCmd;
+      if (cmd === "03") this.capabilities.mode03 = "unsupported";
+      else if (cmd === "04") this.capabilities.mode04 = "unsupported";
+      else if (cmd === "06") this.capabilities.mode06 = "unsupported";
+      else if (cmd === "07") this.capabilities.mode07 = "unsupported";
+      else {
+        const spec = PID_SPECS.find((p) => p.pid === cmd);
+        if (spec) this.capabilities.pids[spec.key] = "unsupported";
+      }
+      this.emitCaps();
+      return;
+    }
+
+    const rttMs = this.lastCmdSentAt ? Math.round(performance.now() - this.lastCmdSentAt) : null;
+    const patch = { rttMs };
+
+    const voltMatch = line.match(/^([0-9]+(?:\.[0-9]+)?)\s*V$/i);
+    if (voltMatch) {
+      patch.volts = parseFloat(voltMatch[1]);
+      this.ingest(patch);
+      return;
+    }
+
+    const hex = line.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+
+    if (hex.startsWith("43") || hex.startsWith("47")) {
+      if (hex.startsWith("43")) this.capabilities.mode03 = "supported";
+      if (hex.startsWith("47")) this.capabilities.mode07 = "supported";
+      this.emitCaps();
+      const codes = [];
+      for (let i = 2; i + 3 <= hex.length; i += 4) {
+        const raw = parseInt(hex.slice(i, i + 4), 16);
+        if (!raw) continue;
+        const type = ["P", "C", "B", "U"][(raw >> 14) & 3];
+        const code = `${type}${((raw >> 12) & 3)}${((raw >> 8) & 15).toString(16)}${((raw >> 4) & 15).toString(16)}${(raw & 15).toString(16)}`.toUpperCase();
+        codes.push({ code, desc: DTC_DICT[code] || "ECU Diagnostic Code" });
+      }
+      this.onDtcs?.(codes);
+      return;
+    }
+
+    if (hex.startsWith("44")) {
+      this.capabilities.mode04 = "supported";
+      this.emitCaps();
+      return;
+    }
+
+    for (let i = 0; i + 3 < hex.length; i += 2) {
+      if (hex.slice(i, i + 2) !== "41") continue;
+      const pid = hex.slice(i + 2, i + 4);
+      const b = (off) => parseInt(hex.slice(i + 4 + off * 2, i + 6 + off * 2), 16);
+      if (pid === "00" || pid === "20" || pid === "40") {
+        this._markBitmapPids(`01${pid}`, hex.slice(i + 4, i + 12));
+        i += 8;
+      } else if (pid === "04" && i + 5 < hex.length) { patch.load = (b(0) * 100) / 255; i += 2; }
+      else if (pid === "0B" && i + 5 < hex.length) { patch.mapKpa = b(0); i += 2; }
+      else if (pid === "0C" && i + 7 < hex.length) { patch.rpm = ((b(0) * 256) + b(1)) / 4; i += 4; }
+      else if (pid === "0D" && i + 5 < hex.length) { patch.mph = b(0) * 0.621371; i += 2; }
+      else if (pid === "05" && i + 5 < hex.length) { patch.coolantF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      else if (pid === "0F" && i + 5 < hex.length) { patch.iatF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      else if (pid === "10" && i + 7 < hex.length) { patch.mafGs = ((b(0) * 256) + b(1)) / 100; i += 4; }
+      else if (pid === "11" && i + 5 < hex.length) { patch.tps = (b(0) * 100) / 255; i += 2; }
+      else if (pid === "0E" && i + 5 < hex.length) { patch.timing = b(0) / 2 - 64; i += 2; }
+      else if (pid === "23" && i + 7 < hex.length) { patch.rail = ((b(0) * 256) + b(1)) * 10 * 0.145038; i += 4; }
+      else if (pid === "42" && i + 7 < hex.length) { patch.volts = ((b(0) * 256) + b(1)) / 1000; i += 4; }
+      else if (pid === "46" && i + 5 < hex.length) { patch.ambientF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      else if (pid === "5C" && i + 5 < hex.length) { patch.oilF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+    }
+
+    if (Object.keys(patch).length > 1) this.ingest(patch);
   }
 
-  ingest(frame) {
+  ingest(sample) {
     this.lastPacketTs = performance.now();
-    this.ema.rpm = this.alpha * frame.rpm + (1 - this.alpha) * this.ema.rpm;
-    this.ema.mph = this.alpha * frame.mph + (1 - this.alpha) * this.ema.mph;
-    this.ema.tps = this.alpha * (frame.tps ?? 0) + (1 - this.alpha) * this.ema.tps;
-    this.history.push(this.ema.rpm);
+    const s = this.state;
+    let verifiedCount = 0;
 
-    if (!this.coolantAlert && frame.coolantF >= 225) this.coolantAlert = true;
-    else if (this.coolantAlert && frame.coolantF <= 218) this.coolantAlert = false;
+    for (const key of ["rpm", "mph", "tps", "timing", "rail", "coolantF", "oilF", "iatF", "ambientF", "volts", "load", "mapKpa", "mafGs"]) {
+      if (typeof sample[key] === "number") {
+        const res = this._verifyReading(key, sample[key]);
+        if (res.value !== null) s[key] = res.value;
+        if (res.verified) verifiedCount++;
+      }
+    }
+    if (sample.gear) s.gear = sample.gear;
+    if (typeof sample.rttMs === "number") s.rttMs = sample.rttMs;
+    s.verifiedCount = verifiedCount;
 
-    if (this.coolantAlert) { this.playChime(1046, 0.25); this.speak(`Warning: Coolant temperature ${Math.round(frame.coolantF)} degrees`); }
-    else if (frame.rpm >= 6200) { this.playChime(1320, 0.11); }
+    if (!s.coolantAlert && s.coolantF >= 225) s.coolantAlert = true;
+    else if (s.coolantAlert && s.coolantF <= 218) s.coolantAlert = false;
 
-    this.onFrame?.({ ...frame, ema: { ...this.ema }, coolantAlert: this.coolantAlert, history: this.history });
+    this.ema.rpm = this.ema.rpm ? this.ema.rpm * 0.72 + s.rpm * 0.28 : s.rpm;
+    this.ema.tps = this.ema.tps ? this.ema.tps * 0.72 + s.tps * 0.28 : s.tps;
+    this.history.push(s.rpm);
+
+    this.onFrame?.({ ...s, ema: { ...this.ema }, history: this.history });
   }
 }
