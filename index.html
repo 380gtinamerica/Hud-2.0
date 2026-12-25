@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=79" />
+  <link rel="manifest" href="./manifest.json?v=80" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v79</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v80</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=79" />
+  <link rel="stylesheet" href="./hud.css?v=80" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -216,12 +216,12 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=79";
-    import { MapEngine } from "./map-engine.js?v=79";
+    import { ObdEngine } from "./obd-engine.js?v=80";
+    import { MapEngine } from "./map-engine.js?v=80";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
-    const setTxt = (el, v) => { const s = String(v); if (cache[el.id] === s) return; cache[el.id] = s; el.textContent = s; };
+    const setTxt = (el, v) => { if (!el) return; const s = String(v); if (cache[el.id] === s) return; cache[el.id] = s; el.textContent = s; };
     const log = (m) => { const b = $("log-box"); if (!b) return; const d = document.createElement("div"); d.textContent = `[${new Date().toTimeString().slice(0,8)}] ${m}`; b.appendChild(d); b.scrollTop = b.scrollHeight; };
     setInterval(() => setTxt($("live-clock"), new Date().toLocaleTimeString([], { hour12: true })), 1000);
 
@@ -234,14 +234,45 @@
     relayInput.value = localStorage.getItem("bk2_np_relay") || "";
     relayInput.addEventListener("change", () => localStorage.setItem("bk2_np_relay", relayInput.value.trim()));
 
+    const applyNowPlaying = (payload) => {
+      let j = payload;
+      if (typeof j === "string") {
+        try { j = JSON.parse(j); } catch { return; }
+      }
+      if (!j || typeof j.title !== "string" || !j.title.trim()) return;
+      const artist = typeof j.artist === "string" && j.artist.trim()
+        ? j.artist.trim()
+        : (typeof j.app === "string" && j.app.trim() ? j.app.trim() : "Now Playing");
+      setTxt($("np-title"), j.title.trim());
+      setTxt($("np-artist"), artist);
+    };
+
+    if ("BroadcastChannel" in window) {
+      const npChannel = new BroadcastChannel("bk2_now_playing");
+      npChannel.onmessage = (ev) => applyNowPlaying(ev.data);
+    }
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === "bk2_np_payload" && ev.newValue) applyNowPlaying(ev.newValue);
+    });
+    try {
+      const hashMatch = location.hash.match(/np=([^&]+)/);
+      const queryNp = new URLSearchParams(location.search).get("np");
+      const rawNp = queryNp || (hashMatch ? decodeURIComponent(hashMatch[1]) : "");
+      if (rawNp) applyNowPlaying(rawNp);
+    } catch {}
+
     async function pollRelay() {
-      const url = relayInput.value.trim(); if (!url || navigator.onLine === false) return;
+      const url = relayInput.value.trim();
+      if (!url || navigator.onLine === false) return;
       try {
-        const j = await (await fetch(url, { signal: AbortSignal.timeout(1500) })).json();
-        if (j?.title) { setTxt($("np-title"), j.title); setTxt($("np-artist"), j.artist || "Relay"); }
+        const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(1500) : undefined;
+        const r = await fetch(url, { signal, cache: "no-store" });
+        if (!r.ok) return;
+        applyNowPlaying(await r.json());
       } catch {}
     }
-    setInterval(pollRelay, 8000);
+    pollRelay();
+    setInterval(pollRelay, 4000);
 
     const mapEngine = new MapEngine({
       hostId: "maplibre-host", canvasId: "map-2d-fallback", wrapId: "map-wrap",
@@ -451,7 +482,7 @@
     };
     $("btn-demo").onclick = $("set-demo").onclick = toggleDemo;
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=79", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=80", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
