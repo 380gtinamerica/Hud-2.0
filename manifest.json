@@ -2,7 +2,7 @@
   "name": "BK2 Genesis Coupe 380GT HUD",
   "short_name": "BK2 HUD",
   "description": "Landscape OBD-II telemetry HUD, self-healing media bridge, and axis-locked navigation for BK2 Genesis Coupe 380GT.",
-  "start_url": "./index.html?v=53",
+  "start_url": "./index.html?v=54",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
