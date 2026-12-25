@@ -41,8 +41,8 @@ export class MapEngine {
     window.addEventListener("online", () => this.evaluateMode());
     window.addEventListener("offline", () => this.switchTo2D("OFFLINE"));
     window.addEventListener("resize", () => {
-      if (this.mode === "3d" && this.map) this.map.resize();
-      else this.draw2D();
+      if (this.map && this.mapReady3D) this.map.resize();
+      if (this.wrap.classList.contains("mode-2d")) this.draw2D();
     });
   }
 
@@ -66,8 +66,8 @@ export class MapEngine {
   init3D() {
     clearTimeout(this.loadTimeout);
     this.mapReady3D = false;
-    if (!window.maplibregl || this.userLocked2D) {
-      this.switchTo2D(this.userLocked2D ? "LOCKED" : "NO WEBGL");
+    if (!window.maplibregl) {
+      this.switchTo2D("NO WEBGL");
       return;
     }
 
@@ -92,9 +92,7 @@ export class MapEngine {
         .addTo(this.map);
 
       this.loadTimeout = setTimeout(() => {
-        if (!this.userLocked2D && !this.mapReady3D) {
-          this.switchTo2D("TILE TIMEOUT");
-        }
+        if (!this.mapReady3D) this.switchTo2D("TILE TIMEOUT");
       }, 6500);
 
       this.map.on("load", () => {
@@ -106,9 +104,7 @@ export class MapEngine {
       this.map.once("idle", () => {
         clearTimeout(this.loadTimeout);
         this.mapReady3D = true;
-        if (!this.userLocked2D && navigator.onLine !== false) {
-          this.switchTo3D("3D · 62°");
-        }
+        this.evaluateMode();
       });
 
       this.map.on("error", (ev) => {
@@ -135,8 +131,10 @@ export class MapEngine {
 
   applyLayers() {
     if (!this.map) return;
+    const use3D = !this.userLocked2D && this.terrainEnabled;
+
     try {
-      if (this.terrainEnabled && !this.map.getSource("terrarium")) {
+      if (use3D && !this.map.getSource("terrarium")) {
         this.map.addSource("terrarium", {
           type: "raster-dem",
           tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
@@ -147,7 +145,7 @@ export class MapEngine {
       }
       if (typeof this.map.setTerrain === "function") {
         this.map.setTerrain(
-          this.terrainEnabled && this.map.getSource("terrarium")
+          use3D && this.map.getSource("terrarium")
             ? { source: "terrarium", exaggeration: 1.25 }
             : null
         );
@@ -155,6 +153,13 @@ export class MapEngine {
     } catch {}
 
     try {
+      const style = this.map.getStyle?.();
+      const layers = style?.layers || [];
+      for (const layer of layers) {
+        if (layer.type === "fill-extrusion") {
+          this.map.setLayoutProperty(layer.id, "visibility", use3D ? "visible" : "none");
+        }
+      }
       if (this.map.getSource("openmaptiles") && !this.map.getLayer("3d-buildings")) {
         this.map.addLayer({
           id: "3d-buildings",
@@ -168,6 +173,9 @@ export class MapEngine {
             "fill-extrusion-opacity": 0.85
           }
         });
+      }
+      if (this.map.getLayer("3d-buildings")) {
+        this.map.setLayoutProperty("3d-buildings", "visibility", use3D ? "visible" : "none");
       }
     } catch {}
 
@@ -189,6 +197,13 @@ export class MapEngine {
 
   switchTo2D(reason) {
     this.mode = "2d";
+    if (this.map && this.mapReady3D && navigator.onLine !== false) {
+      this.wrap.classList.remove("mode-2d");
+      this.applyLayers();
+      this.onStatus?.(`2D · ${reason}`);
+      this.applyCamera();
+      return;
+    }
     this.wrap.classList.add("mode-2d");
     this.onStatus?.(`2D FALLBACK · ${reason}`);
     this.draw2D();
@@ -198,24 +213,32 @@ export class MapEngine {
     if (this.userLocked2D || !this.map || !this.mapReady3D) return;
     this.mode = "3d";
     this.wrap.classList.remove("mode-2d");
+    this.applyLayers();
     this.onStatus?.(label);
     this.applyCamera();
   }
 
+  set3DEnabled(enabled) {
+    this.userLocked2D = !enabled;
+    this.terrainEnabled = Boolean(enabled);
+    this.evaluateMode();
+  }
+
   evaluateMode() {
-    if (this.userLocked2D) {
-      this.switchTo2D("LOCKED");
-      return;
-    }
     if (navigator.onLine === false) {
       this.switchTo2D("OFFLINE");
       return;
     }
     if (!this.map) {
       this.init3D();
-    } else if (this.mapReady3D) {
+      return;
+    }
+    if (this.mapReady3D) {
       this.map.resize();
-      this.switchTo3D("3D · 62°");
+      if (this.userLocked2D || !this.terrainEnabled) this.switchTo2D("0°");
+      else this.switchTo3D("3D · 62°");
+    } else if (this.userLocked2D || !this.terrainEnabled) {
+      this.switchTo2D("0°");
     } else {
       this.map.triggerRepaint();
     }
@@ -224,7 +247,7 @@ export class MapEngine {
   startHealthWatchdog() {
     if (this.healthTimer) clearInterval(this.healthTimer);
     this.healthTimer = setInterval(() => {
-      if (this.mode === "2d") this.draw2D();
+      if (this.wrap.classList.contains("mode-2d")) this.draw2D();
     }, 5000);
   }
 
@@ -243,19 +266,22 @@ export class MapEngine {
         this.marker.setRotation(this.heading);
       }
     }
-    if (this.map && this.mode === "3d" && this.mapReady3D && this.autoFollow) {
-      const topPad = Math.round((this.host.clientHeight || 500) * 0.42);
-      this.map.easeTo({
-        center: this.coords,
-        zoom: this.computeZoom(),
-        pitch: 62,
-        bearing: this.heading,
-        padding: { top: topPad, bottom: 0, left: 0, right: 0 },
-        duration: 700,
-        easing: (t) => t
-      });
+    if (this.map && this.mapReady3D && this.autoFollow) {
+      const is3D = !this.userLocked2D && this.terrainEnabled;
+      const topPad = is3D ? Math.round((this.host.clientHeight || 500) * 0.42) : 0;
+      try {
+        this.map.easeTo({
+          center: this.coords,
+          zoom: this.computeZoom(),
+          pitch: is3D ? 62 : 0,
+          bearing: this.heading,
+          padding: { top: topPad, bottom: 0, left: 0, right: 0 },
+          duration: 450,
+          easing: (t) => t
+        });
+      } catch {}
     }
-    this.draw2D();
+    if (this.wrap.classList.contains("mode-2d")) this.draw2D();
   }
 
   setTelemetry(mph, ambientF, isLiveObd = false) {
@@ -264,8 +290,7 @@ export class MapEngine {
       this.ambientF = ambientF;
     }
     this.emitSurfaceAlerts();
-    if (this.mode === "3d" && this.autoFollow) this.applyCamera();
-    else this.draw2D();
+    if (this.autoFollow) this.applyCamera();
   }
 
   startGps() {
