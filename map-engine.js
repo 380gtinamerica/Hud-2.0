@@ -135,44 +135,56 @@ export class MapEngine {
 
   applyLayers() {
     if (!this.map) return;
-    if (!this.map.getSource("terrarium")) {
-      this.map.addSource("terrarium", {
-        type: "raster-dem",
-        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-        encoding: "terrarium",
-        tileSize: 256,
-        maxzoom: 15
-      });
-    }
-    this.map.setTerrain(this.terrainEnabled ? { source: "terrarium", exaggeration: 1.25 } : null);
+    try {
+      if (this.terrainEnabled && !this.map.getSource("terrarium")) {
+        this.map.addSource("terrarium", {
+          type: "raster-dem",
+          tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+          encoding: "terrarium",
+          tileSize: 256,
+          maxzoom: 15
+        });
+      }
+      if (typeof this.map.setTerrain === "function") {
+        this.map.setTerrain(
+          this.terrainEnabled && this.map.getSource("terrarium")
+            ? { source: "terrarium", exaggeration: 1.25 }
+            : null
+        );
+      }
+    } catch {}
 
-    if (this.map.getSource("openmaptiles") && !this.map.getLayer("3d-buildings")) {
-      this.map.addLayer({
-        id: "3d-buildings",
-        source: "openmaptiles",
-        "source-layer": "building",
-        type: "fill-extrusion",
-        minzoom: 15,
-        paint: {
-          "fill-extrusion-color": "#2a2d34",
-          "fill-extrusion-height": ["coalesce", ["get", "render_height"], 10],
-          "fill-extrusion-opacity": 0.85
-        }
-      });
-    }
+    try {
+      if (this.map.getSource("openmaptiles") && !this.map.getLayer("3d-buildings")) {
+        this.map.addLayer({
+          id: "3d-buildings",
+          source: "openmaptiles",
+          "source-layer": "building",
+          type: "fill-extrusion",
+          minzoom: 15,
+          paint: {
+            "fill-extrusion-color": "#2a2d34",
+            "fill-extrusion-height": ["coalesce", ["get", "render_height"], 10],
+            "fill-extrusion-opacity": 0.85
+          }
+        });
+      }
+    } catch {}
 
-    if (!this.map.getSource("route-line")) {
-      this.map.addSource("route-line", {
-        type: "geojson",
-        data: this.routeGeo || { type: "FeatureCollection", features: [] }
-      });
-      this.map.addLayer({
-        id: "route-line-layer",
-        type: "line",
-        source: "route-line",
-        paint: { "line-color": "#3b82f6", "line-width": 8, "line-opacity": 0.92 }
-      });
-    }
+    try {
+      if (!this.map.getSource("route-line")) {
+        this.map.addSource("route-line", {
+          type: "geojson",
+          data: this.routeGeo || { type: "FeatureCollection", features: [] }
+        });
+        this.map.addLayer({
+          id: "route-line-layer",
+          type: "line",
+          source: "route-line",
+          paint: { "line-color": "#3b82f6", "line-width": 8, "line-opacity": 0.92 }
+        });
+      }
+    } catch {}
   }
 
   switchTo2D(reason) {
