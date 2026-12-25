@@ -16,7 +16,8 @@ export class MapEngine {
     this.autoFollow = true;
     this.manualZoom = null;
     this.userLocked2D = false;
-    this.mode = "3d";
+    this.mode = "2d";
+    this.mapReady3D = false;
     this.routeCoords = [];
     this.routeGeo = null;
     this.simTimer = null;
@@ -31,6 +32,7 @@ export class MapEngine {
     this.map = null;
     this.marker = null;
 
+    this.switchTo2D("INIT");
     this.init3D();
     this.startGps();
     this.startWeatherPoll();
@@ -63,6 +65,7 @@ export class MapEngine {
 
   init3D() {
     clearTimeout(this.loadTimeout);
+    this.mapReady3D = false;
     if (!window.maplibregl || this.userLocked2D) {
       this.switchTo2D(this.userLocked2D ? "LOCKED" : "NO WEBGL");
       return;
@@ -80,20 +83,29 @@ export class MapEngine {
       });
 
       const puck = this.createCoupePuck();
-      this.marker = new maplibregl.Marker({ element: puck, rotationAlignment: "map" })
+      this.marker = new maplibregl.Marker({
+        element: puck,
+        rotationAlignment: "viewport",
+        pitchAlignment: "map"
+      })
         .setLngLat(this.coords)
         .addTo(this.map);
 
       this.loadTimeout = setTimeout(() => {
-        if (!this.userLocked2D && this.mode === "3d") {
+        if (!this.userLocked2D && !this.mapReady3D) {
           this.switchTo2D("TILE TIMEOUT");
         }
-      }, 4500);
+      }, 6500);
 
       this.map.on("load", () => {
-        clearTimeout(this.loadTimeout);
         this.applyLayers();
-        this.applyCamera();
+        this.map.resize();
+        this.map.triggerRepaint();
+      });
+
+      this.map.once("idle", () => {
+        clearTimeout(this.loadTimeout);
+        this.mapReady3D = true;
         if (!this.userLocked2D && navigator.onLine !== false) {
           this.switchTo3D("3D · 62°");
         }
@@ -101,7 +113,7 @@ export class MapEngine {
 
       this.map.on("error", (ev) => {
         const status = ev?.error?.status;
-        if (navigator.onLine === false || status === 0 || (status >= 400 && !this.map?.isStyleLoaded())) {
+        if (navigator.onLine === false || status === 0 || (status >= 400 && !this.mapReady3D)) {
           clearTimeout(this.loadTimeout);
           this.switchTo2D(status ? `HTTP ${status}` : "MAP ERR");
         }
@@ -110,10 +122,12 @@ export class MapEngine {
       this.host.addEventListener("webglcontextlost", (e) => {
         e.preventDefault();
         clearTimeout(this.loadTimeout);
+        this.mapReady3D = false;
         this.switchTo2D("CTX LOST");
       }, false);
     } catch (e) {
       clearTimeout(this.loadTimeout);
+      this.mapReady3D = false;
       this.onLog?.(`MapLibre fallback: ${e.message}`);
       this.switchTo2D("2D FALLBACK");
     }
@@ -169,11 +183,10 @@ export class MapEngine {
   }
 
   switchTo3D(label = "3D · 62°") {
-    if (this.userLocked2D || !this.map) return;
+    if (this.userLocked2D || !this.map || !this.mapReady3D) return;
     this.mode = "3d";
     this.wrap.classList.remove("mode-2d");
     this.onStatus?.(label);
-    this.map.resize();
     this.applyCamera();
   }
 
@@ -186,16 +199,19 @@ export class MapEngine {
       this.switchTo2D("OFFLINE");
       return;
     }
-    if (!this.map) this.init3D();
-    else this.switchTo3D("3D · 62°");
+    if (!this.map) {
+      this.init3D();
+    } else if (this.mapReady3D) {
+      this.map.resize();
+      this.switchTo3D("3D · 62°");
+    } else {
+      this.map.triggerRepaint();
+    }
   }
 
   startHealthWatchdog() {
     if (this.healthTimer) clearInterval(this.healthTimer);
     this.healthTimer = setInterval(() => {
-      if (this.mode === "2d" && !this.userLocked2D && navigator.onLine !== false) {
-        this.evaluateMode();
-      }
       if (this.mode === "2d") this.draw2D();
     }, 5000);
   }
@@ -215,7 +231,7 @@ export class MapEngine {
         this.marker.setRotation(this.heading);
       }
     }
-    if (this.map && this.mode === "3d" && this.autoFollow) {
+    if (this.map && this.mode === "3d" && this.mapReady3D && this.autoFollow) {
       const topPad = Math.round((this.host.clientHeight || 500) * 0.42);
       this.map.easeTo({
         center: this.coords,
