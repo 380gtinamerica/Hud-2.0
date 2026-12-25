@@ -51,9 +51,9 @@ body.stealth-mode { --stealth-opacity: 0.6; }
 
 .grid-3 { display: grid; grid-template-columns: 26% 1fr 23%; grid-template-areas: "left map right"; gap: 6px; min-height: 0; height: 100%; }
 .grid-3.swapped { grid-template-columns: 23% 1fr 26%; grid-template-areas: "right map left"; }
-.col-left { grid-area: left; display: grid; grid-template-rows: 1.18fr 0.82fr 1.2fr 64px; gap: 6px; min-height: 0; touch-action: manipulation; }
+.col-left { grid-area: left; display: grid; grid-template-rows: 1.18fr 0.82fr 1.2fr 64px; gap: 6px; min-height: 0; touch-action: none; }
 .map-wrap { grid-area: map; position: relative; background: var(--map-fallback); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; touch-action: none; }
-.col-right { grid-area: right; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 6px; min-height: 0; touch-action: manipulation; }
+.col-right { grid-area: right; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 6px; min-height: 0; touch-action: none; }
 
 .col-swap-out-left { animation: colSwapOutLeft 220ms ease-in forwards; }
 .col-swap-out-right { animation: colSwapOutRight 220ms ease-in forwards; }
