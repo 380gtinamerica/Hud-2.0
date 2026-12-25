@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#03050a" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=85" />
+  <link rel="manifest" href="./manifest.json?v=86" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v85</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v86</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=85" />
+  <link rel="stylesheet" href="./hud.css?v=86" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -19,6 +19,11 @@
     <header class="topbar">
       <div class="brand">
         <span class="badge">BK2 380GT</span>
+        <div class="mode-strip" role="group" aria-label="Drive Mode">
+          <button class="mode-chip active" data-mode="cruise" type="button">CRUISE</button>
+          <button class="mode-chip" data-mode="canyon" type="button">CANYON</button>
+          <button class="mode-chip" data-mode="stealth" type="button">STEALTH</button>
+        </div>
         <span id="obd-pill" class="pill lost">OBD LOST</span>
         <span id="queue-pill" class="pill">Q:0</span>
       </div>
@@ -36,6 +41,10 @@
     <main id="hud-grid" class="grid-3">
       <section id="col-left" class="col-left">
         <div id="rpm-card" class="card stale">
+          <div id="shift-bar" class="shift-bar" aria-hidden="true">
+            <i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i>
+            <i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i>
+          </div>
           <div class="label">Engine RPM · EMA + 100-Pt</div>
           <div><span id="rpm-val" class="val">---</span><span class="unit">RPM</span></div>
           <div class="bar"><i id="rpm-bar"></i></div>
@@ -57,7 +66,7 @@
           </div>
           <div class="lane-strip"><div class="lane-cell">L1</div><div class="lane-cell target">L2</div><div class="lane-cell">L3</div><div class="lane-cell">R1</div></div>
           <div class="nav-meta">
-            <div id="mode-pill" class="nav-pill"><span>BATCH</span><strong id="mode-val">010C0D050F</strong></div>
+            <div id="mode-pill" class="nav-pill"><span>POLL</span><strong id="mode-val">NUS-1PID</strong></div>
             <div id="card-wx-pill" class="nav-pill"><span>SURFACE</span><strong id="card-wx-val">DRY</strong></div>
           </div>
         </div>
@@ -90,6 +99,11 @@
             <div id="hz-trap" class="hazard-badge trap">⚠ HAZARD</div>
           </div>
         </div>
+        <div id="police-arrow-blip" class="police-arrow-blip" hidden>
+          <span class="police-car">🚔</span>
+          <span id="police-arrow" class="police-arrow">↑</span>
+          <span id="police-dist" class="police-dist">0.4 mi</span>
+        </div>
         <div id="warn-banner" class="warn-banner">HIGH COOLANT TEMP (225°F TRIP / 218°F CLEAR)</div>
         <div class="map-rail">
           <button id="btn-search" class="map-btn" type="button">SRCH</button>
@@ -97,7 +111,7 @@
           <button id="btn-zoom-in" class="map-btn" type="button">Z+</button>
           <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
           <button id="btn-center" class="map-btn active" type="button">CTR</button>
-          <button id="btn-hazard" class="map-btn" type="button">HZD</button>
+          <button id="btn-hazard" class="map-btn" type="button">FLAG</button>
         </div>
 
         <div id="search-sheet" class="search-sheet">
@@ -150,12 +164,11 @@
     </main>
   </div>
 
-  <!-- 4-Group Settings Menu -->
   <aside id="settings-menu" class="settings-menu" aria-label="Settings">
     <div class="settings-group">
       <div class="settings-group-title">1. Vehicle &amp; OBD2</div>
       <button id="set-ble" class="settings-item" type="button"><span>BLE + Auto-Reconnect</span><span id="set-ble-state" class="label">RETRY</span></button>
-      <button id="set-batch" class="settings-item" type="button"><span>CAN Multi-PID Batch</span><span id="set-batch-state" class="label">010C0D050F</span></button>
+      <button id="set-batch" class="settings-item" type="button"><span>Reset PID Capabilities</span><span id="set-batch-state" class="label">PROBE</span></button>
       <button id="set-torque" class="settings-item" type="button"><span>Torque Bridge Poll</span><span id="set-torque-state" class="label">OFF</span></button>
       <button id="set-diag" class="settings-item" type="button"><span>DTCs · Mode 06/07 · Service</span><span class="label">OPEN</span></button>
     </div>
@@ -167,18 +180,26 @@
       <button id="set-perms" class="settings-item" type="button"><span>Permissions &amp; Wake Lock</span><span class="label">OPEN</span></button>
     </div>
     <div class="settings-group">
-      <div class="settings-group-title">3. 3D Navigation</div>
+      <div class="settings-group-title">3. 3D Navigation &amp; Radar</div>
       <button id="set-terrain" class="settings-item" type="button"><span>3D View (On / 2D Streets)</span><span id="set-terrain-state" class="label">3D ON</span></button>
       <button id="set-zoom" class="settings-item" type="button"><span>Speed-Sensitive Zoom</span><span id="set-zoom-state" class="label">AUTO</span></button>
+      <div style="padding:2px 4px;">
+        <label class="label" for="radar-relay-url">Radar Relay JSON URL</label>
+        <input id="radar-relay-url" class="media-sync-input" type="url" placeholder="https://.../radar.json" />
+      </div>
+      <div style="padding:2px 4px;">
+        <label class="label" for="dot-feed-url">DOT / Traffic Feed URL</label>
+        <input id="dot-feed-url" class="media-sync-input" type="url" placeholder="https://.../events.geojson" />
+      </div>
     </div>
     <div class="settings-group">
       <div class="settings-group-title">4. Media &amp; System</div>
       <div style="padding:2px 4px;">
-        <label class="label" for="np-relay-url">Now-Playing Relay URL</label>
+        <label class="label" for="np-relay-url">Now-Playing Relay URL(s)</label>
         <input id="np-relay-url" class="media-sync-input" type="url" placeholder="https://.../now-playing" />
       </div>
       <button id="set-demo" class="settings-item" type="button"><span>Telemetry Demo Loop</span><span id="set-demo-state" class="label">OFF</span></button>
-      <button id="set-log" class="settings-item" type="button"><span>Watchdog &amp; Event Log</span><span id="set-watchdog-state" class="label">LOST</span></button>
+      <button id="set-log" class="settings-item" type="button"><span>Watchdog, Recorder &amp; Log</span><span id="set-watchdog-state" class="label">LOST</span></button>
     </div>
   </aside>
 
@@ -188,7 +209,7 @@
       <button class="diag-tab active" data-t="dtc" type="button">DTCs</button>
       <button class="diag-tab" data-t="mon" type="button">Mode 06</button>
       <button class="diag-tab" data-t="maint" type="button">Service</button>
-      <button class="diag-tab" data-t="poll" type="button">Queue</button>
+      <button class="diag-tab" data-t="poll" type="button">Caps</button>
     </div>
     <div id="dt-dtc" class="diag-section active">
       <div style="display:flex; gap:5px; flex-wrap:wrap;">
@@ -200,7 +221,7 @@
     </div>
     <div id="dt-mon" class="diag-section"><div id="readiness-grid" class="mon-grid"></div><div id="misfire-grid" class="mon-grid"></div></div>
     <div id="dt-maint" class="diag-section"><div id="maint-list"></div></div>
-    <div id="dt-poll" class="diag-section"><div class="dtc-row">FIFO `>`-gated queue · Multi-PID `010C0D050F` + 1-PID fallback.</div></div>
+    <div id="dt-poll" class="diag-section"><div class="dtc-row">Probing AD20-06492 capabilities...</div></div>
   </aside>
 
   <aside id="perm-drawer" class="drawer">
@@ -210,13 +231,20 @@
   </aside>
 
   <aside id="drawer" class="drawer">
-    <div style="display:flex; justify-content:space-between; align-items:center;"><strong>Event Log</strong><button id="btn-demo" class="btn" type="button">DEMO</button></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:5px; flex-wrap:wrap;">
+      <strong>Event Log</strong>
+      <div style="display:flex; gap:5px;">
+        <button id="btn-rec" class="btn" type="button">REC: OFF</button>
+        <button id="btn-export-csv" class="btn" type="button">CSV</button>
+        <button id="btn-demo" class="btn" type="button">DEMO</button>
+      </div>
+    </div>
     <div id="log-box" class="log-box"></div>
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=85";
-    import { MapEngine } from "./map-engine.js?v=85";
+    import { ObdEngine } from "./obd-engine.js?v=86";
+    import { MapEngine } from "./map-engine.js?v=86";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -226,52 +254,70 @@
 
     let stealthOn = localStorage.getItem("bk2_stealth") === "1";
     let swapped = localStorage.getItem("bk2_swapped") === "1";
-    let isSwapping = false;
-    let demoTimer = null, demoTick = 0, wakeLock = null, clearArmed = false;
+    let isSwapping = false, demoTimer = null, demoTick = 0, wakeLock = null, clearArmed = false, recording = false;
+    const pullLog = [];
 
     const relayInput = $("np-relay-url");
     relayInput.value = localStorage.getItem("bk2_np_relay") || "";
     relayInput.addEventListener("change", () => localStorage.setItem("bk2_np_relay", relayInput.value.trim()));
 
-    const applyNowPlaying = (payload) => {
-      let j = payload;
+    let lastNpSignature = "";
+    const forceShowNowPlaying = (raw, { force = false } = {}) => {
+      let j = raw;
       if (typeof j === "string") {
-        try { j = JSON.parse(j); } catch { return; }
+        const trimmed = j.trim();
+        if (!trimmed) return;
+        if (!trimmed.startsWith("{")) {
+          const [artist, ...rest] = trimmed.split(" - ");
+          j = rest.length ? { artist, title: rest.join(" - ") } : { title: trimmed };
+        } else { try { j = JSON.parse(trimmed); } catch { return; } }
       }
-      if (!j || typeof j.title !== "string" || !j.title.trim()) return;
-      const artist = typeof j.artist === "string" && j.artist.trim()
-        ? j.artist.trim()
-        : (typeof j.app === "string" && j.app.trim() ? j.app.trim() : "Now Playing");
-      setTxt($("np-title"), j.title.trim());
-      setTxt($("np-artist"), artist);
+      if (j && typeof j === "object") j = j.nowPlaying || j.payload || j.data || j;
+      const title = String(j?.title ?? j?.track ?? j?.name ?? "").trim();
+      if (!title) return;
+      const artist = String(j?.artist ?? j?.subtitle ?? j?.author ?? j?.album ?? "").trim();
+      const app = String(j?.app ?? j?.package ?? j?.source ?? "YT Music").trim();
+      const state = String(j?.state ?? (j?.playing === false ? "paused" : "playing")).toLowerCase();
+      const sig = `${title}|${artist}|${app}|${state}`;
+      if (!force && sig === lastNpSignature) return;
+      lastNpSignature = sig;
+      try { localStorage.setItem("bk2_np_payload", JSON.stringify({ title, artist, app, state, ts: Date.now() })); } catch {}
+      setTxt($("np-title"), state === "paused" ? `⏸ ${title}` : title);
+      setTxt($("np-artist"), artist ? `${artist} · ${app}` : app);
+      $("media-card")?.classList.remove("flipped");
     };
 
-    if ("BroadcastChannel" in window) {
-      const npChannel = new BroadcastChannel("bk2_now_playing");
-      npChannel.onmessage = (ev) => applyNowPlaying(ev.data);
-    }
-    window.addEventListener("storage", (ev) => {
-      if (ev.key === "bk2_np_payload" && ev.newValue) applyNowPlaying(ev.newValue);
-    });
+    const npChannel = "BroadcastChannel" in window ? new BroadcastChannel("bk2_now_playing") : null;
+    npChannel?.addEventListener("message", (ev) => forceShowNowPlaying(ev.data, { force: true }));
+    window.addEventListener("message", (ev) => { if (ev.data?.type === "BK2_NOW_PLAYING" || ev.data?.title || ev.data?.track) forceShowNowPlaying(ev.data, { force: true }); });
+    window.addEventListener("storage", (ev) => { if (ev.key === "bk2_np_payload" && ev.newValue) forceShowNowPlaying(ev.newValue, { force: true }); });
     try {
-      const hashMatch = location.hash.match(/np=([^&]+)/);
-      const queryNp = new URLSearchParams(location.search).get("np");
-      const rawNp = queryNp || (hashMatch ? decodeURIComponent(hashMatch[1]) : "");
-      if (rawNp) applyNowPlaying(rawNp);
+      const qNp = new URLSearchParams(location.search).get("np");
+      const hMatch = location.hash.match(/np=([^&]+)/);
+      const seed = qNp || (hMatch ? decodeURIComponent(hMatch[1]) : "") || localStorage.getItem("bk2_np_payload") || "";
+      if (seed) forceShowNowPlaying(seed, { force: true });
     } catch {}
 
-    async function pollRelay() {
-      const url = relayInput.value.trim();
-      if (!url || navigator.onLine === false) return;
-      try {
-        const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(1500) : undefined;
-        const r = await fetch(url, { signal, cache: "no-store" });
-        if (!r.ok) return;
-        applyNowPlaying(await r.json());
-      } catch {}
+    let relayTimer = null;
+    async function pollRelay(force = false) {
+      const urls = (relayInput.value || "").split(",").map((u) => u.trim()).filter(Boolean);
+      if (!urls.length || navigator.onLine === false) return;
+      for (const url of urls) {
+        try {
+          const sep = url.includes("?") ? "&" : "?";
+          const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(2000) : undefined;
+          const r = await fetch(force ? `${url}${sep}_t=${Date.now()}` : url, { signal, cache: "no-store" });
+          if (!r.ok) continue;
+          const payload = (r.headers.get("content-type") || "").includes("application/json") ? await r.json() : await r.text();
+          forceShowNowPlaying(payload, { force });
+          break;
+        } catch {}
+      }
     }
-    pollRelay();
-    setInterval(pollRelay, 4000);
+    const startRelayLoop = () => { clearInterval(relayTimer); pollRelay(true); relayTimer = setInterval(() => pollRelay(false), 2500); };
+    startRelayLoop();
+    relayInput.addEventListener("change", startRelayLoop);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollRelay(true); });
 
     const mapEngine = new MapEngine({
       hostId: "maplibre-host", canvasId: "map-2d-fallback", wrapId: "map-wrap",
@@ -287,17 +333,55 @@
         $("card-wx-pill").classList.toggle("alert-ice", Boolean(ice));
         setTxt($("card-wx-val"), ice ? "ICE" : "DRY");
       },
+      onRadarAlert: (alert) => {
+        const blip = $("police-arrow-blip");
+        if (!blip) return;
+        blip.hidden = !alert;
+        if (!alert) return;
+        blip.classList.toggle("tier-hot", alert.miles <= 0.5 || alert.confidence >= 0.85);
+        blip.classList.toggle("tier-warn", alert.miles > 0.5 && alert.confidence < 0.85);
+        $("police-arrow").style.transform = `rotate(${alert.relDeg.toFixed(0)}deg)`;
+        setTxt($("police-dist"), `${alert.miles.toFixed(1)} mi`);
+      },
       onLog: log
     });
+
+    const radarInput = $("radar-relay-url"), dotInput = $("dot-feed-url");
+    radarInput.value = localStorage.getItem("bk2_radar_relay") || "";
+    dotInput.value = localStorage.getItem("bk2_dot_feed") || "";
+    const syncRadarUrls = () => mapEngine.radar.setEndpoints({ relayUrl: radarInput.value, dotUrl: dotInput.value });
+    radarInput.addEventListener("change", syncRadarUrls);
+    dotInput.addEventListener("change", syncRadarUrls);
+
+    const updateShiftBar = (rpm) => {
+      const segs = document.querySelectorAll("#shift-bar .shift-seg");
+      const lit = Math.max(0, Math.min(8, Math.round(((rpm - 1800) / 4800) * 8)));
+      segs.forEach((seg, i) => {
+        seg.className = "shift-seg";
+        if (i < lit) seg.classList.add(i >= 6 ? "on-red" : i >= 4 ? "on-warn" : "on-ice");
+      });
+    };
 
     const obd = new ObdEngine({
       onLog: log,
       onQueueChange: (n) => setTxt($("queue-pill"), `Q:${n}`),
       onDtcs: (codes) => { $("dtc-list").innerHTML = codes.map((c) => `<div class="dtc-row"><strong>${c.code}</strong> · ${c.desc}</div>`).join(""); },
       onStateChange: () => syncSettings(),
+      onCapabilities: (caps) => {
+        const setBtn = (id, st) => { const el = $(id); if (!el) return; const unsup = st === "unsupported"; el.disabled = unsup; el.title = unsup ? "Unsupported by AD20/ECU" : ""; };
+        setBtn("btn-m03", caps.mode03); setBtn("btn-m07", caps.mode07); setBtn("btn-m04", caps.mode04);
+        const tab6 = document.querySelector('.diag-tab[data-t="mon"]');
+        if (tab6) tab6.disabled = caps.mode06 === "unsupported";
+        const unsupPids = Object.entries(caps.pids).filter(([, v]) => v === "unsupported").map(([k]) => k);
+        $("dt-poll").innerHTML = `<div class="dtc-row">Dimmed PIDs: ${unsupPids.length ? unsupPids.join(", ") : "none"}</div>`;
+      },
       onFrame: (f) => {
         document.querySelectorAll(".card").forEach((c) => c.classList.remove("stale"));
         $("obd-pill").textContent = "OBD LIVE"; $("obd-pill").className = "pill ok";
+        $("rpm-card")?.classList.toggle("redline", f.rpm >= 6200);
+        $("rpm-card")?.classList.toggle("verified", (f.verifiedCount || 0) >= 3);
+        updateShiftBar(f.rpm);
+
         setTxt($("rpm-val"), Math.round(f.rpm)); setTxt($("speed-val"), Math.round(f.mph)); setTxt($("tps-val"), Math.round(f.tps ?? 0));
         setTxt($("timing-val"), `${Math.round(f.timing ?? 0)}°`); setTxt($("rail-val"), `${Math.round(f.rail ?? 0)} PSI`);
         setTxt($("coolant-val"), `${Math.round(f.coolantF)}°F`); setTxt($("oil-val"), `${Math.round(f.oilF ?? 0)}°F`);
@@ -313,8 +397,10 @@
         if (typeof f.rttMs === "number") setTxt($("map-status-pill"), `${mapEngine.mode.toUpperCase()} · ${f.rttMs}ms`);
         mapEngine.setTelemetry(f.mph, f.ambientF ?? f.iatF, true);
 
+        if (recording) pullLog.push({ ts: Date.now(), rpm: f.rpm, mph: f.mph, tps: f.tps, timing: f.timing, rail: f.rail, coolantF: f.coolantF, oilF: f.oilF ?? "", iatF: f.iatF, volts: f.volts });
+
         const sp = $("spark"), ctx = sp.getContext("2d");
-        ctx.clearRect(0, 0, sp.width, sp.height); ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 2; ctx.beginPath();
+        ctx.clearRect(0, 0, sp.width, sp.height); ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
         f.history.forEachOrdered((v, i, n) => { const x = (i / Math.max(1, n - 1)) * sp.width, y = sp.height - Math.min(1, v / 7000) * (sp.height - 4) - 2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
         ctx.stroke();
       }
@@ -325,8 +411,6 @@
     function syncSettings() {
       const live = obd.lastPacketTs && (performance.now() - obd.lastPacketTs <= 1500);
       setTxt($("set-ble-state"), obd.connected ? "LIVE" : "RETRY");
-      setTxt($("set-batch-state"), obd.batchSupported ? "010C0D050F" : "1-PID");
-      setTxt($("mode-val"), obd.batchSupported ? "010C0D050F" : "1-PID");
       setTxt($("set-torque-state"), obd.torqueTimer ? "ON" : "OFF");
       setTxt($("set-stealth-state"), stealthOn ? "ON" : "OFF");
       setTxt($("set-swap-state"), swapped ? "SWAPPED" : "STD");
@@ -342,53 +426,44 @@
     }
     syncSettings();
 
+    const setDriveMode = (mode) => {
+      document.body.classList.remove("drive-cruise", "drive-canyon", "drive-stealth");
+      document.body.classList.add(`drive-${mode}`);
+      document.querySelectorAll(".mode-chip").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      if (mode === "stealth") { stealthOn = true; obd.audioEnabled = false; mapEngine.setPitchProfile(42, 16.5); }
+      else if (mode === "canyon") { stealthOn = false; obd.audioEnabled = true; mapEngine.setPitchProfile(68, 18.2); }
+      else { stealthOn = false; obd.audioEnabled = true; mapEngine.setPitchProfile(62, null); }
+      localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0");
+      localStorage.setItem("bk2_drive_mode", mode);
+      syncSettings();
+    };
+    document.querySelectorAll(".mode-chip").forEach((b) => { b.onclick = () => setDriveMode(b.dataset.mode); });
+
     function swapColumnsAnimated(dir = "toggle") {
       if (isSwapping) return;
       const nextSwapped = !swapped;
       isSwapping = true;
-
       const left = $("col-left"), right = $("col-right");
       const outL = dir === "right" ? "col-swap-out-right" : "col-swap-out-left";
       const outR = dir === "right" ? "col-swap-out-left" : "col-swap-out-right";
       const inL = nextSwapped ? "col-swap-in-from-right" : "col-swap-in-from-left";
       const inR = nextSwapped ? "col-swap-in-from-left" : "col-swap-in-from-right";
-
-      left.classList.add(outL);
-      right.classList.add(outR);
-
+      left.classList.add(outL); right.classList.add(outR);
       setTimeout(() => {
-        swapped = nextSwapped;
-        localStorage.setItem("bk2_swapped", swapped ? "1" : "0");
-        syncSettings();
-
-        left.classList.remove(outL);
-        right.classList.remove(outR);
-        left.classList.add(inL);
-        right.classList.add(inR);
-
-        setTimeout(() => {
-          left.classList.remove(inL);
-          right.classList.remove(inR);
-          isSwapping = false;
-        }, 420);
+        swapped = nextSwapped; localStorage.setItem("bk2_swapped", swapped ? "1" : "0"); syncSettings();
+        left.classList.remove(outL); right.classList.remove(outR);
+        left.classList.add(inL); right.classList.add(inR);
+        setTimeout(() => { left.classList.remove(inL); right.classList.remove(inR); isSwapping = false; }, 420);
       }, 210);
     }
 
     function attachColumnSwipe(el) {
       let startX = 0, startY = 0, tracking = false, fired = false;
-      const onStart = (x, y, target) => {
-        if (target?.closest?.("button, input, .media-card")) return;
-        startX = x; startY = y; tracking = true; fired = false;
-      };
+      const onStart = (x, y, t) => { if (t?.closest?.("button, input, .media-card")) return; startX = x; startY = y; tracking = true; fired = false; };
       const onMove = (x, y) => {
         if (!tracking || fired || isSwapping) return;
         const dx = x - startX, dy = y - startY;
-        if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-          fired = true; tracking = false;
-          const dir = dx > 0 ? "right" : "left";
-          log(`Swipe swap (${el.id}): ${dir}`);
-          swapColumnsAnimated(dir);
-        }
+        if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.25) { fired = true; tracking = false; swapColumnsAnimated(dx > 0 ? "right" : "left"); }
       };
       const onEnd = () => { tracking = false; fired = false; };
       el.addEventListener("touchstart", (e) => { const t = e.touches?.[0]; if (t) onStart(t.clientX, t.clientY, e.target); }, { passive: true });
@@ -400,8 +475,7 @@
       el.addEventListener("pointerup", onEnd);
       el.addEventListener("pointercancel", onEnd);
     }
-    attachColumnSwipe($("col-left"));
-    attachColumnSwipe($("col-right"));
+    attachColumnSwipe($("col-left")); attachColumnSwipe($("col-right"));
 
     setInterval(() => {
       if (!obd.lastPacketTs || performance.now() - obd.lastPacketTs > 1500) {
@@ -409,6 +483,7 @@
         document.querySelectorAll(".card").forEach((c) => c.classList.add("stale"));
         ["rpm-val","speed-val","tps-val","timing-val","rail-val","coolant-val","oil-val","iat-val","ambient-val"].forEach((id) => setTxt($(id), "---"));
         setTxt($("top-batt"), "---");
+        updateShiftBar(0);
         syncSettings();
       }
     }, 500);
@@ -424,21 +499,10 @@
     $("btn-settings").onclick = (e) => { e.stopPropagation(); const o = !$("settings-menu").classList.contains("open"); closeDrawers(); if (o) { syncSettings(); $("settings-menu").classList.add("open"); } };
     document.addEventListener("click", (e) => { if (!e.target.closest("#settings-menu, .btn-glove")) $("settings-menu").classList.remove("open"); });
 
-    const toggle3dMode = () => {
-      try {
-        mapEngine.set3DEnabled(!is3dActive());
-      } catch (err) {
-        log(`3D toggle err: ${err?.message || err}`);
-      } finally {
-        syncSettings();
-      }
-    };
-    $("btn-terrain").onclick = toggle3dMode;
-    $("set-terrain").onclick = toggle3dMode;
-
-    $("btn-ble").onclick = () => obd.connectBle(false);
-    $("set-ble").onclick = () => obd.connectBle(false);
-    $("set-batch").onclick = () => { obd.batchSupported = !obd.batchSupported; syncSettings(); };
+    const toggle3dMode = () => { try { mapEngine.set3DEnabled(!is3dActive()); } catch (err) { log(`3D toggle err: ${err?.message || err}`); } finally { syncSettings(); } };
+    $("btn-terrain").onclick = toggle3dMode; $("set-terrain").onclick = toggle3dMode;
+    $("btn-ble").onclick = () => obd.connectBle(false); $("set-ble").onclick = () => obd.connectBle(false);
+    $("set-batch").onclick = () => { obd.resetCapabilities(); log("PID capabilities reset & re-probing."); };
     $("set-torque").onclick = () => { obd.startTorqueBridge(); syncSettings(); };
     $("set-diag").onclick = () => { closeDrawers(); $("diag-drawer").classList.add("open"); };
     $("set-perms").onclick = () => { closeDrawers(); $("perm-drawer").classList.add("open"); };
@@ -451,7 +515,7 @@
     $("btn-zoom-in").onclick = () => { mapEngine.manualZoom = Math.min(19, (mapEngine.map?.getZoom() || 17) + 0.6); mapEngine.applyCamera(); syncSettings(); };
     $("btn-zoom-out").onclick = () => { mapEngine.manualZoom = Math.max(12, (mapEngine.map?.getZoom() || 17) - 0.6); mapEngine.applyCamera(); syncSettings(); };
     $("btn-center").onclick = () => { mapEngine.manualZoom = null; mapEngine.autoFollow = true; mapEngine.applyCamera(); syncSettings(); };
-    $("btn-hazard").onclick = () => { $("btn-hazard").classList.toggle("active"); $("hz-trap").classList.toggle("show"); };
+    $("btn-hazard").onclick = () => { mapEngine.flagLocalPolice(); $("hz-trap").classList.add("show"); log("Local police/radar pin flagged."); };
 
     $("btn-search").onclick = () => $("search-sheet").classList.toggle("open");
     $("search-close").onclick = () => $("search-sheet").classList.remove("open");
@@ -468,7 +532,7 @@
     $("route-sim").onclick = () => mapEngine.toggleSimDrive();
     $("route-clear").onclick = () => { mapEngine.clearRoute(); $("route-bar").classList.remove("active"); };
 
-    document.querySelectorAll(".diag-tab").forEach((t) => { t.onclick = () => { document.querySelectorAll(".diag-tab").forEach((x) => x.classList.toggle("active", x === t)); document.querySelectorAll(".diag-section").forEach((s) => s.classList.toggle("active", s.id === `dt-${t.dataset.t}`)); }; });
+    document.querySelectorAll(".diag-tab").forEach((t) => { t.onclick = () => { if (t.disabled) return; document.querySelectorAll(".diag-tab").forEach((x) => x.classList.toggle("active", x === t)); document.querySelectorAll(".diag-section").forEach((s) => s.classList.toggle("active", s.id === `dt-${t.dataset.t}`)); }; });
     $("btn-m03").onclick = () => obd.enqueue("03");
     $("btn-m07").onclick = () => obd.enqueue("07");
     $("btn-m04").onclick = () => {
@@ -484,25 +548,36 @@
 
     $("media-card").onclick = (e) => {
       if (e.target.closest("#btn-yt,#btn-sp")) return;
-      const flip = e.target.closest("#btn-np-back") ? false : !$("media-card").classList.contains("flipped");
-      $("media-card").classList.toggle("flipped", flip);
+      if (e.target.closest("#btn-np-back")) { $("media-card").classList.remove("flipped"); pollRelay(true); return; }
+      $("media-card").classList.toggle("flipped");
     };
     $("btn-yt").onclick = (e) => { e.stopPropagation(); window.open("https://music.youtube.com", "_blank", "noopener"); };
     $("btn-sp").onclick = (e) => { e.stopPropagation(); window.open("https://open.spotify.com", "_blank", "noopener"); };
+
+    $("btn-rec").onclick = () => {
+      recording = !recording;
+      $("btn-rec").textContent = recording ? "REC: ON" : "REC: OFF";
+      $("btn-rec").classList.toggle("armed", recording);
+    };
+    $("btn-export-csv").onclick = () => {
+      if (!pullLog.length) return log("No recorded frames to export.");
+      const rows = ["ts,rpm,mph,tps,timing,rail,coolantF,oilF,iatF,volts", ...pullLog.map((r) => [r.ts, r.rpm, r.mph, r.tps, r.timing, r.rail, r.coolantF, r.oilF, r.iatF, r.volts].join(","))];
+      const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bk2-pull-${Date.now()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    };
 
     const toggleDemo = () => {
       if (demoTimer) { clearInterval(demoTimer); demoTimer = null; syncSettings(); return; }
       demoTimer = setInterval(() => {
         demoTick++;
         const coolant = demoTick > 25 && demoTick < 42 ? 227 : demoTick >= 42 && demoTick < 55 ? 221 : 194;
-        obd.ingest({ rpm: 2800 + (demoTick % 12) * 280, mph: 58, tps: 36, timing: 21, rail: 1650, coolantF: coolant, oilF: 188, iatF: 48, ambientF: 33, volts: 14.2, gear: "4", rttMs: 58 });
+        obd.ingest({ rpm: 2800 + (demoTick % 12) * 340, mph: 58, tps: 36, timing: 21, rail: 1650, coolantF: coolant, oilF: 188, iatF: 48, ambientF: 33, volts: 14.2, gear: "4", rttMs: 58 });
       }, 140);
       syncSettings();
     };
-    $("btn-demo").onclick = () => toggleDemo();
-    $("set-demo").onclick = () => toggleDemo();
+    $("btn-demo").onclick = () => toggleDemo(); $("set-demo").onclick = () => toggleDemo();
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=85", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=86", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
