@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=52" />
+  <link rel="manifest" href="./manifest.json?v=53" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -65,7 +65,7 @@
     .col-left  {
       grid-area: left;
       display: grid;
-      grid-template-rows: 108px minmax(0, 1fr) auto;
+      grid-template-rows: 116px minmax(0, 1fr) auto;
       gap: 6px;
       min-height: 0;
       height: 100%;
@@ -110,32 +110,37 @@
     .media-inner {
       position: relative; z-index: 1;
       display: flex; flex-direction: column; justify-content: space-between;
-      height: 100%; padding: 9px 10px; gap: 6px; min-height: 0;
+      height: 100%; padding: 7px 9px; gap: 5px; min-height: 0;
       background: linear-gradient(180deg, rgba(6,11,20,0.52) 0%, rgba(6,11,20,0.86) 100%);
     }
-    .media-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .media-now { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .media-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
+    .media-now { display: flex; align-items: center; gap: 7px; flex: 1 1 0; min-width: 0; overflow: hidden; }
     .media-thumb {
-      width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
+      width: 38px; height: 38px; border-radius: 7px; flex-shrink: 0;
       background: #07101f url("./icon-192.png") center/cover no-repeat;
       border: 1px solid rgba(147,197,253,0.35);
     }
-    .media-meta { min-width: 0; }
-    .media-title { font-size: 0.84rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .media-artist { font-size: 0.7rem; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .media-tags { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-    .media-src-tag { font-size: 0.58rem; font-weight: 800; padding: 2px 5px; border-radius: 5px; background: rgba(16,29,52,0.9); border: 1px solid var(--border); color: var(--muted); flex-shrink: 0; }
+    .media-meta { flex: 1 1 0; min-width: 0; overflow: hidden; }
+    .media-title { font-size: 0.82rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-artist { font-size: 0.68rem; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-tags { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .media-src-tag {
+      font-size: 0.56rem; font-weight: 800; padding: 2px 5px; border-radius: 5px;
+      background: rgba(16,29,52,0.92); border: 1px solid var(--border); color: var(--muted);
+      max-width: 68px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .media-seek { width: 100%; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
     .media-seek > i { display: block; height: 100%; width: 32%; background: var(--cobalt); }
     .media-transport { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
     .t-btn {
-      padding: 5px 4px; border-radius: 7px; border: 1px solid var(--border);
+      padding: 4px 4px; border-radius: 7px; border: 1px solid var(--border);
       background: rgba(16,29,52,0.9); color: var(--text); font-size: 0.72rem; font-weight: 800; cursor: pointer;
     }
-    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .media-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
     .media-btn {
-      padding: 6px; border-radius: 7px; border: 1px solid var(--border);
-      background: rgba(16,29,52,0.92); color: var(--text); font-weight: 700; font-size: 0.72rem; cursor: pointer;
+      padding: 5px 6px; border-radius: 7px; border: 1px solid var(--border);
+      background: rgba(16,29,52,0.92); color: var(--text); font-weight: 700; font-size: 0.69rem; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .media-btn.yt.on { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.45); }
     .media-btn.sp.on { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.45); }
@@ -143,7 +148,7 @@
     .media-sync-input {
       flex: 1; min-width: 0; padding: 4px 7px; border-radius: 6px;
       border: 1px solid var(--border); background: rgba(6,11,20,0.88);
-      color: var(--text); font-size: 0.68rem; user-select: text;
+      color: var(--text); font-size: 0.66rem; user-select: text;
     }
 
     .temp-card { padding: 7px 9px; gap: 4px; }
@@ -273,7 +278,7 @@
       <section class="col-left">
         <div class="card media-card">
           <div id="media-art-bg" class="media-art-bg"></div>
-          <div class="media-inner" style="gap:5px; padding:7px 9px;">
+          <div class="media-inner">
             <div class="media-head">
               <div class="media-now">
                 <div id="media-thumb" class="media-thumb"></div>
@@ -283,7 +288,7 @@
                 </div>
               </div>
               <div class="media-tags">
-                <span id="media-mode-tag" class="media-src-tag" title="Media mode orchestrator">AUTO</span>
+                <span id="media-mode-tag" class="media-src-tag" title="Media mode orchestrator">AUTO·HOLD</span>
                 <span id="media-src-tag" class="media-src-tag">IDLE</span>
               </div>
             </div>
@@ -293,9 +298,9 @@
               <button id="btn-media-play" class="t-btn" type="button">▶/⏸</button>
               <button id="btn-media-next" class="t-btn" type="button">⏭</button>
             </div>
-            <div class="media-btns" style="grid-template-columns:1fr 1fr; gap:5px;">
-              <button id="btn-yt" class="media-btn yt" type="button" style="padding:5px 6px; font-size:0.7rem;">YouTube Music</button>
-              <button id="btn-sp" class="media-btn sp" type="button" style="padding:5px 6px; font-size:0.7rem;">Spotify</button>
+            <div class="media-btns">
+              <button id="btn-yt" class="media-btn yt" type="button">YouTube Music</button>
+              <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
             </div>
             <div class="media-sync-row">
               <input id="media-bridge-url" class="media-sync-input" type="text" value="http://127.0.0.1:8765/media" placeholder="Bridge URL" />
@@ -525,7 +530,7 @@
       try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(timer); }
     }
 
-    // --- Self-checking Media Mode Orchestrator (v52) ---
+    // --- Self-checking Media Mode Orchestrator (v53) ---
     const MEDIA_MODES = ["BRIDGE_HTTP", "BRIDGE_WS", "NATIVE_HOOK", "SESSION_CACHE", "MANUAL_HOLD"];
     const MEDIA_STORAGE_KEY = "bk2_media_last_session_v1";
 
@@ -550,6 +555,17 @@
     let mediaWs = null;
     let mediaWsConnecting = false;
     let mediaProbeInFlight = false;
+
+    function compactModeLabel(mode) {
+      const map = {
+        BRIDGE_HTTP: "HTTP",
+        BRIDGE_WS: "WS",
+        NATIVE_HOOK: "HOOK",
+        SESSION_CACHE: "CACHE",
+        MANUAL_HOLD: "HOLD"
+      };
+      return map[mode] || String(mode || "AUTO");
+    }
 
     function sanitizeArtworkUrl(url) {
       if (!url || typeof url !== "string") return "";
@@ -577,7 +593,7 @@
           album: saved.album || "",
           packageName: saved.packageName || "",
           source: saved.source || "CACHE",
-          playing: false,
+          playing: Boolean(saved.playing),
           positionMs: Number(saved.positionMs) || 0,
           durationMs: Number(saved.durationMs) || 0,
           artworkUrl: sanitizeArtworkUrl(saved.artworkUrl || ""),
@@ -639,8 +655,8 @@
       const modeEl = $("media-mode-tag");
       if (modeEl) {
         const prefix = mediaHealth.manualModeOverride === "AUTO" ? "AUTO" : "LOCK";
-        modeEl.textContent = `${prefix}·${mediaHealth.resolvedMode.replace("BRIDGE_", "").replace("SESSION_", "")}`;
-        modeEl.title = `Last probe: ${mediaHealth.lastProbeReason}`;
+        modeEl.textContent = `${prefix}·${compactModeLabel(mediaHealth.resolvedMode)}`;
+        modeEl.title = `Mode: ${mediaHealth.resolvedMode} | ${mediaHealth.lastProbeReason}`;
       }
 
       $("btn-media-play").textContent = mediaState.playing ? "⏸" : "▶";
@@ -683,6 +699,17 @@
       renderMediaCard();
     }
     window.bk2UpdateMedia = (payload) => applyExternalMediaPayload(payload, "NATIVE_HOOK");
+
+    function ingestUrlMediaSeed() {
+      try {
+        const hashParams = new URLSearchParams(location.hash.replace(/^#/, ""));
+        const queryParams = new URLSearchParams(location.search);
+        const raw = hashParams.get("media") || queryParams.get("media");
+        if (!raw) return;
+        const parsed = JSON.parse(decodeURIComponent(raw));
+        applyExternalMediaPayload(parsed, "NATIVE_HOOK");
+      } catch {}
+    }
 
     function deriveWsUrl(httpUrl) {
       try {
@@ -861,6 +888,11 @@
     window.addEventListener("message", (ev) => {
       if (ev?.data?.type === "BK2_MEDIA_STATE") applyExternalMediaPayload(ev.data, "NATIVE_HOOK");
     });
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === MEDIA_STORAGE_KEY && ev.newValue) {
+        try { applyExternalMediaPayload(JSON.parse(ev.newValue), "SESSION_CACHE"); } catch {}
+      }
+    });
     window.addEventListener("online", () => {
       mediaHealth.modes.BRIDGE_HTTP.backoffUntilTs = 0;
       mediaHealth.modes.BRIDGE_WS.backoffUntilTs = 0;
@@ -893,6 +925,7 @@
     };
 
     restoreMediaSession();
+    ingestUrlMediaSeed();
     renderMediaCard();
     runMediaOrchestratorCycle(false);
     setInterval(() => runMediaOrchestratorCycle(false), 3500);
@@ -953,7 +986,7 @@
       { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
     ];
 
-    // --- Flat Navigation Engine (v51/v52: tilt removed) ---
+    // --- Flat Navigation Engine (v53: tilt removed) ---
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
     let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0, showBuildings3D = true;
     let gestureMode = "NONE", lockedAxis = null;
@@ -1595,8 +1628,8 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=52", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v52)"); })
+        navigator.serviceWorker.register("./sw.js?v=53", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v53)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1751,7 +1784,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v52",
+      version: "v53",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
@@ -1772,7 +1805,13 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => runOrderedHudMount("DOMContentLoaded"), { once: true });
     else runOrderedHudMount("immediate");
     window.addEventListener("load", () => runOrderedHudMount("load"), { once: true });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastFrameTs = performance.now(); runOrderedHudMount("visibility"); } });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        lastFrameTs = performance.now();
+        runOrderedHudMount("visibility");
+        runMediaOrchestratorCycle(false);
+      }
+    });
 
     setInterval(() => {
       hudMountState.watchdogTicks++; updateNetBadge();
