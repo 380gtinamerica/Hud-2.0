@@ -255,9 +255,4 @@ export class ObdEngine {
 
     this.onFrame?.({ ...frame, ema: { ...this.ema }, coolantAlert: this.coolantAlert, history: this.history });
   }
-
-  resetMaintenance(id) {
-    const item = this.maint.find((m) => m.id === id);
-    if (item) { item.rem = item.interval; localStorage.setItem("bk2_maint", JSON.stringify(this.maint)); }
-  }
 }
