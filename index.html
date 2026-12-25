@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#060b14" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=53" />
+  <link rel="manifest" href="./manifest.json?v=54" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>BK2 Genesis Coupe 380GT HUD</title>
@@ -62,10 +62,10 @@
       gap: 6px;
       min-height: 0; height: 100%;
     }
-    .col-left  {
+    .col-left {
       grid-area: left;
       display: grid;
-      grid-template-rows: 116px minmax(0, 1fr) auto;
+      grid-template-rows: minmax(144px, auto) minmax(0, 1fr) auto;
       gap: 6px;
       min-height: 0;
       height: 100%;
@@ -113,21 +113,21 @@
       height: 100%; padding: 7px 9px; gap: 5px; min-height: 0;
       background: linear-gradient(180deg, rgba(6,11,20,0.52) 0%, rgba(6,11,20,0.86) 100%);
     }
-    .media-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
-    .media-now { display: flex; align-items: center; gap: 7px; flex: 1 1 0; min-width: 0; overflow: hidden; }
+    .media-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .media-now { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
     .media-thumb {
       width: 38px; height: 38px; border-radius: 7px; flex-shrink: 0;
       background: #07101f url("./icon-192.png") center/cover no-repeat;
       border: 1px solid rgba(147,197,253,0.35);
     }
     .media-meta { flex: 1 1 0; min-width: 0; overflow: hidden; }
-    .media-title { font-size: 0.82rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .media-artist { font-size: 0.68rem; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .media-tags { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .media-title { font-size: 0.86rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-artist { font-size: 0.70rem; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-tags { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
     .media-src-tag {
-      font-size: 0.56rem; font-weight: 800; padding: 2px 5px; border-radius: 5px;
+      font-size: 0.56rem; font-weight: 800; padding: 2px 6px; border-radius: 5px;
       background: rgba(16,29,52,0.92); border: 1px solid var(--border); color: var(--muted);
-      max-width: 68px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .media-seek { width: 100%; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
     .media-seek > i { display: block; height: 100%; width: 32%; background: var(--cobalt); }
@@ -246,10 +246,10 @@
     .aa-route-bar.active { display: flex; }
 
     .drawer {
-      position: fixed; top: 56px; right: 12px; width: 320px; max-height: calc(100dvh - 68px);
+      position: fixed; top: 56px; right: 12px; width: 350px; max-height: calc(100dvh - 68px);
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
       padding: 12px; display: none; flex-direction: column; gap: 8px; z-index: 40;
-      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65); overflow-y: auto;
     }
     .drawer.open { display: flex; }
     .log-box {
@@ -257,6 +257,16 @@
       border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 8px;
       font-family: ui-monospace, monospace; font-size: 0.72rem; color: var(--ice);
     }
+    .perm-item {
+      background: #07101f; border: 1px solid rgba(147,197,253,0.18);
+      border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .perm-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .perm-name { font-size: 0.78rem; font-weight: 700; }
+    .perm-state { font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); }
+    .perm-state.ok { color: #4ade80; border-color: rgba(34,197,94,0.45); }
+    .perm-state.warn { color: #fbbf24; border-color: rgba(245,158,11,0.5); }
+    .perm-desc { font-size: 0.68rem; color: var(--muted); line-height: 1.3; }
   </style>
 </head>
 <body>
@@ -270,6 +280,7 @@
       <div id="live-clock" class="clock">--:--:--</div>
       <div class="top-actions">
         <button id="btn-ble" class="btn">OBD BLE</button>
+        <button id="btn-perms" class="btn">PERM</button>
         <button id="btn-log" class="btn">LOG</button>
       </div>
     </header>
@@ -299,7 +310,7 @@
               <button id="btn-media-next" class="t-btn" type="button">⏭</button>
             </div>
             <div class="media-btns">
-              <button id="btn-yt" class="media-btn yt" type="button">YouTube Music</button>
+              <button id="btn-yt" class="media-btn yt" type="button">YT Music</button>
               <button id="btn-sp" class="media-btn sp" type="button">Spotify</button>
             </div>
             <div class="media-sync-row">
@@ -418,6 +429,61 @@
     </main>
   </div>
 
+  <aside id="perm-drawer" class="drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>Permissions &amp; Bridge Setup</strong>
+      <button id="btn-perm-refresh" class="btn" type="button">REFRESH</button>
+    </div>
+
+    <div class="perm-item">
+      <div class="perm-top">
+        <span class="perm-name">GPS Location</span>
+        <span id="perm-geo-state" class="perm-state warn">CHECK</span>
+      </div>
+      <div class="perm-desc">Required for live coordinates, heading, and rerouting.</div>
+      <button id="btn-req-geo" class="btn active" type="button">Request Location</button>
+    </div>
+
+    <div class="perm-item">
+      <div class="perm-top">
+        <span class="perm-name">Bluetooth (OBD-II)</span>
+        <span id="perm-ble-state" class="perm-state warn">CHECK</span>
+      </div>
+      <div class="perm-desc">Web Bluetooth pairs when you tap OBD BLE.</div>
+      <button id="btn-req-ble" class="btn" type="button">Pair OBD BLE</button>
+    </div>
+
+    <div class="perm-item">
+      <div class="perm-top">
+        <span class="perm-name">Offline Storage</span>
+        <span id="perm-store-state" class="perm-state warn">CHECK</span>
+      </div>
+      <div class="perm-desc">Requests persistent IndexedDB storage for tiles and routes.</div>
+      <button id="btn-req-store" class="btn" type="button">Request Persistent Storage</button>
+    </div>
+
+    <div class="perm-item">
+      <div class="perm-top">
+        <span class="perm-name">Notifications</span>
+        <span id="perm-notif-state" class="perm-state warn">CHECK</span>
+      </div>
+      <div class="perm-desc">Optional browser alerts for bridge or telemetry events.</div>
+      <button id="btn-req-notif" class="btn" type="button">Request Notifications</button>
+    </div>
+
+    <div class="perm-item">
+      <div class="perm-top">
+        <span class="perm-name">YTM Media Access (OS Limit)</span>
+        <span class="perm-state warn">BRIDGE REQ</span>
+      </div>
+      <div class="perm-desc">Browsers cannot grant Android Notification Listener access directly. Use a local bridge on 127.0.0.1:8765, MacroDroid/Tasker push, or test a track below.</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button id="btn-test-ytm" class="btn active" type="button">Test YTM Track</button>
+        <button id="btn-copy-hook" class="btn" type="button">Copy Hook Snippet</button>
+      </div>
+    </div>
+  </aside>
+
   <aside id="drawer" class="drawer">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
       <strong>HUD Diagnostic Log</strong>
@@ -522,7 +588,47 @@
       });
     }
 
-    $("btn-log").onclick = () => $("drawer").classList.toggle("open");
+    function toggleDrawer(targetId) {
+      const target = $(targetId);
+      const willOpen = !target.classList.contains("open");
+      $("drawer").classList.remove("open");
+      $("perm-drawer").classList.remove("open");
+      if (willOpen) target.classList.add("open");
+    }
+    $("btn-log").onclick = () => toggleDrawer("drawer");
+    $("btn-perms").onclick = () => { refreshPermissionsStatus(); toggleDrawer("perm-drawer"); };
+
+    function setPermBadge(id, text, ok) {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle("ok", Boolean(ok));
+      el.classList.toggle("warn", !ok);
+    }
+
+    async function refreshPermissionsStatus() {
+      if (navigator.permissions?.query) {
+        try {
+          const geo = await navigator.permissions.query({ name: "geolocation" });
+          setPermBadge("perm-geo-state", geo.state.toUpperCase(), geo.state === "granted");
+        } catch { setPermBadge("perm-geo-state", "PROMPT", false); }
+      } else {
+        setPermBadge("perm-geo-state", navigator.geolocation ? "PROMPT" : "UNAVAIL", false);
+      }
+      setPermBadge("perm-ble-state", navigator.bluetooth ? "READY" : "UNAVAIL", Boolean(navigator.bluetooth));
+      if (navigator.storage?.persisted) {
+        const persisted = await navigator.storage.persisted().catch(() => false);
+        setPermBadge("perm-store-state", persisted ? "PERSISTED" : "BEST-EFFORT", persisted);
+      } else {
+        setPermBadge("perm-store-state", "UNAVAIL", false);
+      }
+      if ("Notification" in window) {
+        const n = Notification.permission;
+        setPermBadge("perm-notif-state", n.toUpperCase(), n === "granted");
+      } else {
+        setPermBadge("perm-notif-state", "UNAVAIL", false);
+      }
+    }
 
     async function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
       const ctrl = new AbortController();
@@ -530,7 +636,7 @@
       try { return await fetch(url, { ...opts, signal: ctrl.signal }); } finally { clearTimeout(timer); }
     }
 
-    // --- Self-checking Media Mode Orchestrator (v53) ---
+    // --- Self-checking Media Mode Orchestrator (v54) ---
     const MEDIA_MODES = ["BRIDGE_HTTP", "BRIDGE_WS", "NATIVE_HOOK", "SESSION_CACHE", "MANUAL_HOLD"];
     const MEDIA_STORAGE_KEY = "bk2_media_last_session_v1";
 
@@ -900,7 +1006,7 @@
     });
 
     $("btn-yt").onclick = () => {
-      log("Media: Launching YouTube Music");
+      log("Media: Launching YouTube Music (external tab cannot return track info without bridge)");
       window.open("https://music.youtube.com", "_blank", "noopener");
       setTimeout(() => runMediaOrchestratorCycle(false), 1200);
     };
@@ -924,9 +1030,53 @@
       runMediaOrchestratorCycle(true);
     };
 
+    // Permission actions
+    $("btn-perm-refresh").onclick = refreshPermissionsStatus;
+    $("btn-req-geo").onclick = () => {
+      if (!navigator.geolocation) return log("Geolocation unavailable");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          origin = { lat: pos.coords.latitude, lon: pos.coords.longitude, name: "Current Location" };
+          liveGps.lat = pos.coords.latitude; liveGps.lon = pos.coords.longitude; liveGps.active = true;
+          log(`Location granted: ${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`);
+          refreshPermissionsStatus();
+        },
+        (err) => { log(`Location denied/error: ${err.message}`); refreshPermissionsStatus(); },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    };
+    $("btn-req-ble").onclick = () => $("btn-ble")?.click();
+    $("btn-req-store").onclick = async () => {
+      if (!navigator.storage?.persist) return log("Persistent storage API unavailable");
+      const ok = await navigator.storage.persist().catch(() => false);
+      log(`Persistent storage: ${ok ? "granted" : "best-effort"}`);
+      refreshPermissionsStatus();
+    };
+    $("btn-req-notif").onclick = async () => {
+      if (!("Notification" in window)) return log("Notifications API unavailable");
+      const res = await Notification.requestPermission().catch(() => "denied");
+      log(`Notifications permission: ${res}`);
+      refreshPermissionsStatus();
+    };
+    $("btn-test-ytm").onclick = () => {
+      window.bk2UpdateMedia({
+        title: "Arabian Nightz",
+        artist: "YouTube Music",
+        packageName: "com.google.android.apps.youtube.music",
+        playing: true
+      });
+      log("Injected test YTM track: Arabian Nightz");
+    };
+    $("btn-copy-hook").onclick = () => {
+      const snippet = `window.bk2UpdateMedia({title:"Arabian Nightz",artist:"YTM",packageName:"com.google.android.apps.youtube.music",playing:true})`;
+      navigator.clipboard?.writeText(snippet).catch(() => {});
+      log("Copied YTM hook snippet to clipboard");
+    };
+
     restoreMediaSession();
     ingestUrlMediaSeed();
     renderMediaCard();
+    refreshPermissionsStatus();
     runMediaOrchestratorCycle(false);
     setInterval(() => runMediaOrchestratorCycle(false), 3500);
     window.__HUD_MEDIA_HEALTH__ = () => ({ state: { ...mediaState }, health: JSON.parse(JSON.stringify(mediaHealth)) });
@@ -986,7 +1136,7 @@
       { gear: "N", t0: 7.2, t1: 9.8, s0: 78, s1: 0,  r0: 2350, r1: 850,  tps: 8,  volts: 14.2 }
     ];
 
-    // --- Flat Navigation Engine (v53: tilt removed) ---
+    // --- Flat Navigation Engine (v54) ---
     let origin = { lat: 41.1744, lon: -111.9999, name: "Riverdale, UT" };
     let zoomLevel = 1.72, panOffsetPx = { x: 0, y: 0 }, viewYawDeg = 0, showBuildings3D = true;
     let gestureMode = "NONE", lockedAxis = null;
@@ -1059,7 +1209,7 @@
       const d0 = routeCumDistM[seg], d1 = routeCumDistM[seg + 1];
       const t = d1 > d0 ? (clamped - d0) / (d1 - d0) : 0;
       const [lon0, lat0] = coords[seg], [lon1, lat1] = coords[seg + 1];
-      return { lon: lon0 + (lon1 - lon0) * t, lat: lat0 + (lat1 - lat0) * t, heading: bearingDeg(lat0, lon0, lat1, lon1), seg };
+      return { lon: lon0 + (lon1 - lon0) * t, lat: lat0 + (lat1 - lat0) * t, heading: bearingDeg(lat0, lon0, lat1, lat1), seg };
     }
 
     const hudMountState = { domReady: false, canvasSized: false, dbReady: false, routeRestored: false, controlsBound: false, loopRunning: false, lastFrameTs: 0, watchdogTicks: 0, lastHealTs: 0 };
@@ -1628,8 +1778,8 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         if (location.protocol === "file:") { log("Local file mode: SW skipped"); return; }
-        navigator.serviceWorker.register("./sw.js?v=53", { scope: "./" })
-          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v53)"); })
+        navigator.serviceWorker.register("./sw.js?v=54", { scope: "./" })
+          .then((reg) => { reg.update?.().catch(() => {}); log("Service Worker active (bk2-hud-v54)"); })
           .catch((e) => log("SW error: " + e.message));
       });
     }
@@ -1736,7 +1886,7 @@
 
     (function bindHudControls() {
       const bind = (id, fn) => { const el = $(id); if (el) el.onclick = (ev) => { ev.preventDefault?.(); try { fn(ev); } catch (err) { log(`${id} error: ${err.message}`); } }; };
-      bind("btn-log", () => $("drawer")?.classList.toggle("open"));
+      bind("btn-log", () => toggleDrawer("drawer"));
       bind("btn-cache-area", () => cacheCurrentArea());
       bind("btn-demo", () => {
         demoOn = !demoOn; demoStart = performance.now();
@@ -1746,7 +1896,7 @@
       });
       bind("btn-search", () => { if ($("aa-sheet")?.classList.contains("open")) $("aa-sheet").classList.remove("open"); else openSheet(true); });
       bind("aa-close", () => $("aa-sheet")?.classList.remove("open"));
-      window.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("aa-sheet")?.classList.remove("open"); });
+      window.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { $("aa-sheet")?.classList.remove("open"); $("drawer")?.classList.remove("open"); $("perm-drawer")?.classList.remove("open"); } });
       bind("btn-zoom-in", () => { zoomLevel = Math.min(2.4, +(zoomLevel + 0.25).toFixed(2)); });
       bind("btn-zoom-out", () => { zoomLevel = Math.max(0.6, +(zoomLevel - 0.25).toFixed(2)); });
       bind("btn-center", () => {
@@ -1784,7 +1934,7 @@
     })();
 
     window.__HUD_AUDIT__ = () => ({
-      version: "v53",
+      version: "v54",
       canvas: { width: canvas.width, height: canvas.height, dpr: canvasDpr },
       camera: { zoomLevel, viewYawDeg, showBuildings3D, gestureMode, lockedAxis },
       tileCacheSize: tileCache.size,
@@ -1809,6 +1959,7 @@
       if (!document.hidden) {
         lastFrameTs = performance.now();
         runOrderedHudMount("visibility");
+        refreshPermissionsStatus();
         runMediaOrchestratorCycle(false);
       }
     });
