@@ -1,10 +1,9 @@
 {
   "name": "BK2 Genesis Coupe 380GT HUD",
   "short_name": "BK2 HUD",
-  "description": "Landscape OBD-II telemetry HUD, fail-safe media sync, and axis-locked navigation for BK2 Genesis Coupe 380GT.",
-  "start_url": "./index.html?v=60",
+  "start_url": "./index.html?v=62",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#060b14",
   "theme_color": "#060b14",
