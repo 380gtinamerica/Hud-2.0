@@ -1,7 +1,7 @@
 {
   "name": "BK2 Genesis Coupe 380GT HUD",
   "short_name": "BK2 HUD",
-  "start_url": "./index.html?v=86",
+  "start_url": "./index.html?v=87",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
