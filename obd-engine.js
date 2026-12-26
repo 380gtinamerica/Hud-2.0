@@ -1,6 +1,7 @@
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const NUS_TX_CHAR = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 const NUS_RX_CHAR = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+const NUS_AUX_CHAR = "6e400004-b5a3-f393-e0a9-e50e24dcca9e";
 
 const COMMON_BLE_SERVICES = [
   NUS_SERVICE,
@@ -75,6 +76,7 @@ export class ObdEngine {
     this.server = null;
     this.txChar = null;
     this.rxChar = null;
+    this.auxChar = null;
     this.connected = false;
     this.connecting = false;
     this.connectPromise = null;
@@ -84,7 +86,7 @@ export class ObdEngine {
 
     this._gattChain = Promise.resolve();
     this._gattInFlight = false;
-    this._writeMode = "withResp";
+    this._writeMode = "noResp";
     this._consecutiveGattErrs = 0;
     this._recoveringGatt = false;
     this._pollPausedUntil = 0;
@@ -207,6 +209,36 @@ export class ObdEngine {
     return false;
   }
 
+  async _attachNotifications(rx, aux) {
+    this._detachNotifications();
+    this.rxChar = rx;
+    this.auxChar = aux || null;
+
+    if (this.rxChar?.properties?.notify || this.rxChar?.properties?.indicate) {
+      await this._enqueueGatt(() => this.rxChar.startNotifications());
+      this.rxChar.addEventListener("characteristicvaluechanged", this._onNotifyPrimary);
+    }
+
+    if (this.auxChar && (this.auxChar.properties?.notify || this.auxChar.properties?.indicate)) {
+      try {
+        await this._enqueueGatt(() => this.auxChar.startNotifications());
+        this.auxChar.addEventListener("characteristicvaluechanged", this._onNotifyAux);
+      } catch (err) {
+        this.log(`AUX notify skip: ${err?.message || err}`);
+        this.auxChar = null;
+      }
+    }
+  }
+
+  _detachNotifications() {
+    if (this.rxChar?.removeEventListener) {
+      this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotifyPrimary);
+    }
+    if (this.auxChar?.removeEventListener) {
+      this.auxChar.removeEventListener("characteristicvaluechanged", this._onNotifyAux);
+    }
+  }
+
   async connectBle(isAuto = false) {
     if (!navigator.bluetooth) {
       this.log("Web Bluetooth unavailable in this browser.");
@@ -237,19 +269,14 @@ export class ObdEngine {
           this.server = await this._enqueueGatt(() => this.device.gatt.connect());
         }
 
-        const { tx, rx, serviceUuid } = await this._discoverUart(this.server);
+        const { tx, rx, aux, serviceUuid } = await this._discoverUart(this.server);
         if (!tx) throw new Error("No writable BLE UART characteristic found.");
 
         this.txChar = tx;
-        this.rxChar = rx;
         const props = this.txChar.properties || {};
-        this._writeMode = props.write ? "withResp" : "noResp";
+        this._writeMode = props.writeWithoutResponse ? "noResp" : "withResp";
 
-        if (this.rxChar?.properties?.notify || this.rxChar?.properties?.indicate) {
-          await this._enqueueGatt(() => this.rxChar.startNotifications());
-          this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
-          this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
-        }
+        await this._attachNotifications(rx, aux);
 
         this.connected = true;
         this.reconnectAttempt = 0;
@@ -263,7 +290,10 @@ export class ObdEngine {
         this.queue = [];
         this.busy = false;
         this.resetCapabilities(true);
-        this.log(`[${this.version}] BLE ready via ${serviceUuid} (${this._writeMode}) TX=${this.txChar.uuid} RX=${this.rxChar?.uuid || "none"}`);
+        this.log(
+          `[${this.version}] BLE ready via ${serviceUuid} (${this._writeMode}) ` +
+          `TX=${this.txChar.uuid} RX=${this.rxChar?.uuid || "none"} AUX=${this.auxChar?.uuid || "none"}`
+        );
         this.emitState();
 
         await this._initElm327();
@@ -294,9 +324,7 @@ export class ObdEngine {
     this.busy = false;
     this.queue = [];
     this.emitQueue();
-    if (this.rxChar?.removeEventListener) {
-      this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
-    }
+    this._detachNotifications();
     if (this.device?.gatt?.connected) {
       try { this.device.gatt.disconnect(); } catch {}
     }
@@ -309,7 +337,9 @@ export class ObdEngine {
       const nus = await server.getPrimaryService(NUS_SERVICE);
       const tx = await nus.getCharacteristic(NUS_TX_CHAR);
       const rx = await nus.getCharacteristic(NUS_RX_CHAR);
-      return { tx, rx, serviceUuid: "Nordic UART (NUS)" };
+      let aux = null;
+      try { aux = await nus.getCharacteristic(NUS_AUX_CHAR); } catch {}
+      return { tx, rx, aux, serviceUuid: "Nordic UART (NUS)" };
     } catch {}
 
     let services = [];
@@ -330,11 +360,11 @@ export class ObdEngine {
       try { chars = await svc.getCharacteristics(); } catch { continue; }
       const writeChar = chars.find((c) => c.properties.write || c.properties.writeWithoutResponse);
       const notifyChar = chars.find((c) => c.properties.notify || c.properties.indicate);
-      if (writeChar && notifyChar) return { tx: writeChar, rx: notifyChar, serviceUuid: svc.uuid };
+      if (writeChar && notifyChar) return { tx: writeChar, rx: notifyChar, aux: null, serviceUuid: svc.uuid };
       if (writeChar && !fallbackWrite) { fallbackWrite = writeChar; fallbackSvc = svc.uuid; }
       if (notifyChar && !fallbackNotify) fallbackNotify = notifyChar;
     }
-    return { tx: fallbackWrite, rx: fallbackNotify || fallbackWrite, serviceUuid: fallbackSvc };
+    return { tx: fallbackWrite, rx: fallbackNotify || fallbackWrite, aux: null, serviceUuid: fallbackSvc };
   }
 
   _onDisconnected = () => {
@@ -343,6 +373,7 @@ export class ObdEngine {
     this._stopPolling();
     clearInterval(this.watchdogTimer);
     this.watchdogTimer = null;
+    this._detachNotifications();
     this._resolvePrompt();
     this.log("BLE disconnected — reconnecting when discoverable.");
     this.emitState();
@@ -360,28 +391,35 @@ export class ObdEngine {
   }
 
   _decodeNotifyValue(value) {
-    if (!value) return "";
+    if (!value) return { text: "", isBinary: false, hex: "" };
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ").toUpperCase();
     let printable = 0;
     for (let i = 0; i < bytes.length; i++) {
       const b = bytes[i];
       if (b === 9 || b === 10 || b === 13 || b === 62 || (b >= 32 && b <= 126)) printable++;
     }
     if (bytes.length > 0 && printable / bytes.length >= 0.7) {
-      return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+      return {
+        text: new TextDecoder("utf-8", { fatal: false }).decode(bytes),
+        isBinary: false,
+        hex
+      };
     }
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ").toUpperCase();
-    return `${hex}\r>`;
+    return { text: `${hex}\r>`, isBinary: true, hex };
   }
 
-  _onNotify = (ev) => {
+  _handleNotify(source, ev) {
     this.lastRxTs = performance.now();
-    const chunk = this._decodeNotifyValue(ev.target.value);
-    if (this.rawLogCount < 40) {
+    const { text, isBinary, hex } = this._decodeNotifyValue(ev.target.value);
+    if (!text) return;
+
+    if (this.rawLogCount < 60) {
       this.rawLogCount++;
-      this.log(`RX: ${JSON.stringify(chunk)}`);
+      this.log(isBinary ? `RX[${source}] hex=${hex}` : `RX[${source}]: ${JSON.stringify(text)}`);
     }
-    this.rxBuffer += chunk;
+
+    this.rxBuffer += text;
     if (this.rxBuffer.includes(">")) {
       const parts = this.rxBuffer.split(">");
       this.rxBuffer = parts.pop() || "";
@@ -398,7 +436,10 @@ export class ObdEngine {
         if (cleaned) this._parseElmResponse(cleaned);
       }
     }
-  };
+  }
+
+  _onNotifyPrimary = (ev) => this._handleNotify("0003", ev);
+  _onNotifyAux = (ev) => this._handleNotify("0004", ev);
 
   _resolvePrompt() {
     if (this.promptWaiter) {
@@ -469,7 +510,10 @@ export class ObdEngine {
     for (const mode of modes) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          await this._invokeCharWrite(payload, mode);
+          const chunkSize = 20;
+          for (let i = 0; i < payload.length; i += chunkSize) {
+            await this._invokeCharWrite(payload.slice(i, i + chunkSize), mode);
+          }
           this._consecutiveGattErrs = 0;
           this._gattBusyStreak = 0;
           this._writeMode = mode;
@@ -500,22 +544,17 @@ export class ObdEngine {
     this.log("GATT stalled — cycling link & switching write mode.");
 
     try {
-      if (this.rxChar?.removeEventListener) this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
+      this._detachNotifications();
       if (this.device.gatt?.connected) { try { this.device.gatt.disconnect(); } catch {} }
       await sleep(550);
 
       this.server = await this._enqueueGatt(() => this.device.gatt.connect());
-      const { tx, rx, serviceUuid } = await this._discoverUart(this.server);
+      const { tx, rx, aux, serviceUuid } = await this._discoverUart(this.server);
       if (!tx) throw new Error("No writable BLE UART characteristic found.");
       this.txChar = tx;
-      this.rxChar = rx;
       this._writeMode = this._writeMode === "withResp" ? "noResp" : "withResp";
 
-      if (this.rxChar?.properties?.notify || this.rxChar?.properties?.indicate) {
-        await this._enqueueGatt(() => this.rxChar.startNotifications());
-        this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
-        this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
-      }
+      await this._attachNotifications(rx, aux);
 
       this.connected = true;
       this.rxBuffer = "";
