@@ -9,8 +9,8 @@
   <style>
     :root {
       --bg: #070b12;
-      --panel: rgba(13, 20, 34, 0.92);
-      --panel-2: rgba(21, 32, 52, 0.92);
+      --panel: rgba(13, 20, 34, 0.94);
+      --panel-2: rgba(21, 32, 52, 0.94);
       --border: #243654;
       --text: #eef4ff;
       --muted: #8fa3c4;
@@ -22,199 +22,87 @@
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       overflow: hidden;
     }
     .hud-layout {
       display: grid;
-      grid-template-columns: 280px minmax(0, 1fr) 300px;
+      grid-template-columns: 270px minmax(0, 1fr) 290px;
       grid-template-rows: 52px minmax(0, 1fr);
-      gap: 8px;
-      height: 100dvh;
-      width: 100vw;
-      padding: 8px;
+      gap: 8px; height: 100dvh; width: 100vw; padding: 8px;
     }
     .topbar {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0 12px;
-      min-width: 0;
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 0 12px; min-width: 0;
     }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; min-width: 0; }
+    .brand, .actions, .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
     .pill {
-      font-size: 11px;
-      padding: 4px 9px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      color: var(--muted);
-      white-space: nowrap;
+      font-size: 11px; padding: 4px 9px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); white-space: nowrap;
     }
     .pill.ok { color: #86efac; border-color: rgba(34,197,94,0.45); }
     .pill.warn { color: #fde68a; border-color: rgba(245,158,11,0.45); }
     .pill.bad { color: #fca5a5; border-color: rgba(239,68,68,0.45); }
-    .actions { display: flex; align-items: center; gap: 6px; }
     button {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
     button.primary { background: linear-gradient(135deg, var(--accent-2), var(--accent)); border: none; color: #05101d; }
-    button.active { border-color: var(--accent); color: var(--accent); }
-
-    .rail-left, .rail-right, .map-stage {
-      min-width: 0;
-      min-height: 0;
-      overflow: hidden;
-      border-radius: 14px;
-    }
-    .rail-left {
-      display: grid;
-      grid-template-rows: auto auto 1fr auto;
-      gap: 8px;
-    }
-    .rail-right {
-      display: grid;
-      grid-template-rows: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-    }
+    .rail-left, .rail-right, .map-stage { min-width: 0; min-height: 0; overflow: hidden; border-radius: 14px; }
+    .rail-left { display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; }
+    .rail-right { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-height: 0;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0;
     }
     .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
-    .rpm-val { font-size: 42px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .rpm-val { font-size: 40px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
     .val { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .unit { font-size: 12px; color: var(--muted); margin-left: 4px; }
-    canvas { width: 100%; height: 64px; border-radius: 8px; background: #090f1b; border: 1px solid rgba(56,189,248,0.16); }
-
+    canvas { width: 100%; height: 62px; border-radius: 8px; background: #090f1b; border: 1px solid rgba(56,189,248,0.16); }
     .map-stage {
-      position: relative;
-      background: #0a101d;
-      border: 1px solid var(--border);
+      position: relative; background: #0a101d; border: 1px solid var(--border);
     }
     .map-grid {
-      position: absolute;
-      inset: 0;
+      position: absolute; inset: 0;
       background:
         linear-gradient(to right, rgba(56,189,248,0.06) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(56,189,248,0.06) 1px, transparent 1px),
         radial-gradient(circle at 50% 50%, rgba(37,99,235,0.16), transparent 65%);
       background-size: 44px 44px, 44px 44px, 100% 100%;
     }
-    .map-hud-top {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      justify-content: space-between;
-      padding: 10px;
-      pointer-events: none;
-    }
+    .map-hud-top { position: relative; z-index: 2; display: flex; justify-content: space-between; padding: 10px; pointer-events: none; }
     .map-hud-bottom {
-      position: absolute;
-      left: 10px;
-      right: 10px;
-      bottom: 10px;
-      z-index: 2;
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      pointer-events: none;
+      position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2;
+      display: flex; align-items: flex-end; justify-content: space-between; pointer-events: none;
     }
     .speed-badge {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: rgba(8, 12, 20, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px 12px;
+      display: flex; align-items: center; gap: 10px; background: rgba(8, 12, 20, 0.92);
+      border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px;
     }
     .speed-limit {
-      width: 36px;
-      height: 36px;
-      border-radius: 999px;
-      background: #fff;
-      color: #080c14;
-      border: 3px solid #ef4444;
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 13px;
+      width: 34px; height: 34px; border-radius: 999px; background: #fff; color: #080c14;
+      border: 3px solid #ef4444; display: grid; place-items: center; font-weight: 800; font-size: 13px;
     }
-
     .drawer {
-      position: fixed;
-      top: 64px;
-      right: 12px;
-      width: min(560px, calc(100vw - 24px));
-      max-height: calc(100dvh - 76px);
-      background: rgba(8, 12, 20, 0.97);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-      z-index: 40;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      position: fixed; top: 64px; right: 12px; width: min(560px, calc(100vw - 24px));
+      max-height: calc(100dvh - 76px); background: rgba(8, 12, 20, 0.97);
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      display: none; flex-direction: column; gap: 10px; z-index: 40;
     }
     .drawer.open { display: flex; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     input[type="text"] {
-      flex: 1;
-      min-width: 180px;
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 7px 10px;
-      font-size: 12px;
-    }
-    .diag-box {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12px;
-      color: var(--muted);
+      flex: 1; min-width: 180px; background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 12px;
     }
     #event-log {
-      flex: 1;
-      min-height: 180px;
-      overflow: auto;
-      background: #05080f;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      line-height: 1.45;
-      white-space: pre-wrap;
-      word-break: break-word;
+      flex: 1; min-height: 180px; overflow: auto; background: #05080f;
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      line-height: 1.45; white-space: pre-wrap; word-break: break-word;
     }
     .alert { border-color: var(--bad) !important; box-shadow: 0 0 0 1px rgba(239,68,68,0.45); }
   </style>
@@ -231,6 +119,7 @@
       <div class="actions">
         <span id="volts-pill" class="pill">--.-V</span>
         <span id="rtt-pill" class="pill">RTT: --</span>
+        <button id="btn-scan-mode" type="button">Scan: All</button>
         <button id="btn-connect" class="primary" type="button">Connect BLE</button>
         <button id="btn-drawer" type="button">Log &amp; Diag</button>
       </div>
@@ -245,18 +134,15 @@
         </div>
         <canvas id="rpm-canvas" width="520" height="120"></canvas>
       </section>
-
       <section class="card">
         <div class="label">Throttle Position</div>
         <div><span id="val-tps" class="val">0</span><span class="unit">%</span></div>
       </section>
-
       <section class="card">
         <div class="label">Navigation</div>
         <div style="font-size:18px;font-weight:700;">STANDBY</div>
         <div id="ble-meta" style="font-size:11px;color:var(--muted);">TX/RX/AUX: --</div>
       </section>
-
       <section class="card">
         <div id="np-app" class="label">Media Bridge</div>
         <div id="np-title" style="font-weight:700;font-size:14px;">No Track Playing</div>
@@ -302,20 +188,13 @@
 
   <aside id="drawer" class="drawer">
     <div class="row" style="justify-content:space-between;">
-      <strong>ELM327 Diagnostics &amp; Event Log (v87-ad20-fs3)</strong>
+      <strong>ELM327 Diagnostics &amp; Event Log (v87-ad20)</strong>
       <button id="btn-close-drawer" type="button">Close</button>
     </div>
     <div class="row">
-      <button id="btn-tab-dtc" class="active" type="button">DTCs</button>
-      <button id="btn-tab-mode06" type="button">Mode 06</button>
-      <button id="btn-tab-service" type="button">Service</button>
-      <button id="btn-tab-queue" type="button">Queue</button>
-    </div>
-    <div id="diag-detail" class="diag-box">FIFO '&gt;'-gated queue · Single-PID fallback + AD20 NUS 0002/0003/0004.</div>
-    <div class="row">
       <button id="btn-probe" type="button">Probe ATRV/010C</button>
       <button id="btn-can6" type="button">Force CAN 500k</button>
-      <button id="btn-recover" type="button">Cycle GATT</button>
+      <button id="btn-recover" type="button">Rebind RX/AUX</button>
       <button id="btn-clear-log" type="button">Clear Log</button>
     </div>
     <div class="row">
@@ -327,18 +206,18 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=87-ad20-fs3";
-    import { HudLivenessMonitor } from "./hud-liveness.js?v=87-ad20-fs3";
-    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87-ad20-fs3";
-    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87-ad20-fs3";
+    import { ObdEngine } from "./obd-engine.js?v=87-ad20-fix";
+    import { HudLivenessMonitor } from "./hud-liveness.js?v=87-ad20-fix";
+    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87-ad20-fix";
+    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87-ad20-fix";
 
     const $ = (id) => document.getElementById(id);
     const logEl = $("event-log");
     const relayInput = $("np-relay");
     const canvas = $("rpm-canvas");
     const ctx = canvas.getContext("2d");
-
     const logLines = [];
+
     function appendLog(msg) {
       const ts = new Date().toLocaleTimeString([], { hour12: false });
       logLines.push(`[${ts}] ${msg}`);
@@ -350,19 +229,14 @@
     relayInput.value = localStorage.getItem("bk2_np_relay") || "";
 
     function drawHistory(history) {
-      const w = canvas.width;
-      const h = canvas.height;
+      const w = canvas.width, h = canvas.height;
       ctx.clearRect(0, 0, w, h);
       if (!history || history.count < 2) return;
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.5; ctx.beginPath();
       history.forEachOrdered((val, i, n) => {
         const x = (i / Math.max(1, n - 1)) * (w - 12) + 6;
-        const norm = Math.max(0, Math.min(1, val / 8000));
-        const y = h - 10 - norm * (h - 20);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+        const y = h - 10 - Math.max(0, Math.min(1, val / 8000)) * (h - 20);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
       ctx.stroke();
     }
@@ -373,12 +247,8 @@
     const obd = new ObdEngine({
       onLog: appendLog,
       onQueueChange: (len) => { $("q-pill").textContent = `Q: ${len}`; },
-      onDtcs: (codes) => {
-        $("dtc-status").textContent = codes.length ? `DTCs: ${codes.map((c) => c.code).join(", ")}` : "DTCs: none";
-      },
-      onCapabilities: (caps) => {
-        $("elm-status").textContent = `ELM: ${caps.elmReady ? "READY" : "INIT"}`;
-      },
+      onDtcs: (codes) => { $("dtc-status").textContent = codes.length ? `DTCs: ${codes.map((c) => c.code).join(", ")}` : "DTCs: none"; },
+      onCapabilities: (caps) => { $("elm-status").textContent = `ELM: ${caps.elmReady ? "READY" : "INIT"}`; },
       onStateChange: () => {
         const pill = $("ble-pill");
         if (obd.connecting) { pill.textContent = "BLE SCAN"; pill.className = "pill warn"; }
@@ -390,17 +260,8 @@
       },
       onFrame: (frame) => {
         const pill = $("data-pill");
-        if (frame.ecuLive && frame.verifiedCount > 0) {
-          pill.textContent = `OBD LIVE (${frame.decodedPidFrames || 0})`;
-          pill.className = "pill ok";
-        } else if (frame.ecuLive) {
-          pill.textContent = "OBD FIRST-FRAME";
-          pill.className = "pill warn";
-        } else {
-          pill.textContent = "OBD LINK ONLY";
-          pill.className = "pill warn";
-        }
-
+        pill.textContent = frame.ecuLive ? `OBD LIVE (${frame.decodedPidFrames || 0})` : "OBD LINK ONLY";
+        pill.className = frame.ecuLive ? "pill ok" : "pill warn";
         $("val-rpm").textContent = fmt(frame.rpm, 0);
         $("val-mph").textContent = fmt(frame.mph, 0);
         $("val-tps").textContent = fmt(frame.tps, 0);
@@ -414,8 +275,7 @@
         $("val-ver").textContent = String(frame.verifiedCount ?? 0);
         $("volts-pill").textContent = frame.volts ? `${fmt(frame.volts, 1)}V` : "--.-V";
         const rtt = frame.rttMs != null ? `${frame.rttMs}ms` : "--";
-        $("rtt-pill").textContent = `RTT: ${rtt}`;
-        $("map-rtt").textContent = rtt;
+        $("rtt-pill").textContent = `RTT: ${rtt}`; $("map-rtt").textContent = rtt;
         $("tach-card").classList.toggle("alert", Boolean(frame.coolantAlert));
         drawHistory(frame.history);
       }
@@ -440,17 +300,10 @@
     });
     window.npBridge = npBridge;
 
-    const setTab = (id, text) => {
-      for (const b of ["btn-tab-dtc", "btn-tab-mode06", "btn-tab-service", "btn-tab-queue"]) {
-        $(b).classList.toggle("active", b === id);
-      }
-      $("diag-detail").textContent = text;
-    };
-    $("btn-tab-dtc").addEventListener("click", () => { obd.enqueue("03"); setTab("btn-tab-dtc", $("dtc-status").textContent); });
-    $("btn-tab-mode06").addEventListener("click", () => { obd.enqueue("06"); setTab("btn-tab-mode06", "Mode 06 test query queued."); });
-    $("btn-tab-service").addEventListener("click", () => setTab("btn-tab-service", obd.maint.map((m) => `${m.name}: ${m.rem} mi`).join(" · ")));
-    $("btn-tab-queue").addEventListener("click", () => setTab("btn-tab-queue", `Queue=${obd.queue.length} · Mode=${obd._writeMode} · Decoded=${obd._decodedPidFrames}`));
-
+    $("btn-scan-mode").addEventListener("click", () => {
+      obd.scanMode = obd.scanMode === "all" ? "filtered" : "all";
+      $("btn-scan-mode").textContent = obd.scanMode === "all" ? "Scan: All" : "Scan: AD20 Filter";
+    });
     $("btn-connect").addEventListener("click", () => (obd.connected ? obd.disconnectBle() : obd.connectBle(false)));
     $("btn-drawer").addEventListener("click", () => $("drawer").classList.toggle("open"));
     $("btn-close-drawer").addEventListener("click", () => $("drawer").classList.remove("open"));
@@ -462,8 +315,6 @@
     $("btn-test-np").addEventListener("click", () => publishNowPlaying({ title: "Test Track", artist: "BK2 Bridge", app: "YT Music", playing: true }));
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
-    obd.tryPermittedReconnect?.();
-
     window.addEventListener("beforeunload", () => { liveness.stop(); npBridge.destroy(); });
   </script>
 </body>
