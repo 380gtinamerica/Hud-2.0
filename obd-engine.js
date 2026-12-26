@@ -64,7 +64,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class ObdEngine {
   constructor({ onFrame, onLog, onQueueChange, onDtcs, onStateChange, onCapabilities } = {}) {
-    this.version = "v87";
+    this.version = "v87-ad20-fs";
     this.onFrame = onFrame;
     this.onLog = onLog;
     this.onQueueChange = onQueueChange;
@@ -96,6 +96,12 @@ export class ObdEngine {
     this._lastElmLogAt = 0;
     this._protocolFallbackTried = false;
     this._isoTpBuffer = "";
+
+    this._telemetryGuardTimer = null;
+    this._telemetryFailSafeStage = 0;
+    this._decodedPidFrames = 0;
+    this._lastDecodedPidAt = 0;
+    this._auxProbed = false;
 
     this.queue = [];
     this.busy = false;
@@ -131,7 +137,8 @@ export class ObdEngine {
       rpm: 0, mph: 0, tps: 0, timing: 0, rail: 0,
       coolantF: 0, oilF: null, iatF: 0, ambientF: null,
       volts: 0, load: 0, mapKpa: 0, mafGs: 0,
-      gear: "--", rttMs: null, coolantAlert: false, verifiedCount: 0
+      gear: "--", rttMs: null, coolantAlert: false, verifiedCount: 0,
+      ecuLive: false, decodedPidFrames: 0
     };
 
     this.maint = [
@@ -239,6 +246,14 @@ export class ObdEngine {
     }
   }
 
+  _clearTimers() {
+    this._stopPolling();
+    clearInterval(this.watchdogTimer);
+    this.watchdogTimer = null;
+    clearInterval(this._telemetryGuardTimer);
+    this._telemetryGuardTimer = null;
+  }
+
   async connectBle(isAuto = false) {
     if (!navigator.bluetooth) {
       this.log("Web Bluetooth unavailable in this browser.");
@@ -285,6 +300,11 @@ export class ObdEngine {
         this._consecutiveGattErrs = 0;
         this._protocolFallbackTried = false;
         this._pollIntervalMs = 360;
+        this._decodedPidFrames = 0;
+        this._lastDecodedPidAt = 0;
+        this._auxProbed = false;
+        this.state.ecuLive = false;
+        this.state.decodedPidFrames = 0;
         this.rxBuffer = "";
         this._isoTpBuffer = "";
         this.queue = [];
@@ -299,6 +319,7 @@ export class ObdEngine {
         await this._initElm327();
         this._startPolling();
         this._startLinkWatchdog();
+        this._armTelemetryFailSafe();
       } catch (err) {
         const msg = String(err?.message || err);
         this.connected = false;
@@ -317,9 +338,7 @@ export class ObdEngine {
   async disconnectBle() {
     this.manualDisconnect = true;
     clearTimeout(this.reconnectTimer);
-    this._stopPolling();
-    clearInterval(this.watchdogTimer);
-    this.watchdogTimer = null;
+    this._clearTimers();
     this._resolvePrompt();
     this.busy = false;
     this.queue = [];
@@ -329,6 +348,7 @@ export class ObdEngine {
       try { this.device.gatt.disconnect(); } catch {}
     }
     this.connected = false;
+    this.state.ecuLive = false;
     this.emitState();
   }
 
@@ -369,10 +389,9 @@ export class ObdEngine {
 
   _onDisconnected = () => {
     this.connected = false;
+    this.state.ecuLive = false;
     this.busy = false;
-    this._stopPolling();
-    clearInterval(this.watchdogTimer);
-    this.watchdogTimer = null;
+    this._clearTimers();
     this._detachNotifications();
     this._resolvePrompt();
     this.log("BLE disconnected — reconnecting when discoverable.");
@@ -390,8 +409,15 @@ export class ObdEngine {
     }, delay);
   }
 
+  _decodeSidebandBinaryFrame(bytes) {
+    if (!bytes || bytes.length < 2) return null;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    const match = hex.match(/(41(?:00|04|05|0B|0C|0D|0E|0F|10|11|20|23|40|42|46|5C)[0-9A-F]{2,12})/);
+    return match ? match[1] : null;
+  }
+
   _decodeNotifyValue(value) {
-    if (!value) return { text: "", isBinary: false, hex: "" };
+    if (!value) return { text: "", isBinary: false, hex: "", bytes: null };
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ").toUpperCase();
     let printable = 0;
@@ -403,10 +429,17 @@ export class ObdEngine {
       return {
         text: new TextDecoder("utf-8", { fatal: false }).decode(bytes),
         isBinary: false,
-        hex
+        hex,
+        bytes
       };
     }
-    return { text: `${hex}\r>`, isBinary: true, hex };
+    const embedded = this._decodeSidebandBinaryFrame(bytes);
+    return {
+      text: embedded ? `${embedded}\r>` : `${hex}\r>`,
+      isBinary: true,
+      hex,
+      bytes
+    };
   }
 
   _handleNotify(source, ev) {
@@ -414,7 +447,7 @@ export class ObdEngine {
     const { text, isBinary, hex } = this._decodeNotifyValue(ev.target.value);
     if (!text) return;
 
-    if (this.rawLogCount < 60) {
+    if (this.rawLogCount < 80) {
       this.rawLogCount++;
       this.log(isBinary ? `RX[${source}] hex=${hex}` : `RX[${source}]: ${JSON.stringify(text)}`);
     }
@@ -600,7 +633,7 @@ export class ObdEngine {
       this._restartPollingIfNeeded();
     }
 
-    const waitMs = cmd === "ATZ" ? 2000 : 800;
+    const waitMs = cmd === "ATZ" ? 2000 : 850;
     await new Promise((resolve) => {
       const t = setTimeout(() => {
         if (this.promptWaiter === done) this.promptWaiter = null;
@@ -633,6 +666,67 @@ export class ObdEngine {
         }
       }
     }, 6000);
+  }
+
+  async _probeAuxSideband() {
+    if (this._auxProbed || !this.auxChar?.properties) return;
+    const canWrite = this.auxChar.properties.write || this.auxChar.properties.writeWithoutResponse;
+    if (!canWrite) return;
+    this._auxProbed = true;
+    try {
+      const probe = new TextEncoder().encode("ATRV\r");
+      if (this.auxChar.properties.writeWithoutResponse && typeof this.auxChar.writeValueWithoutResponse === "function") {
+        await this._enqueueGatt(() => this.auxChar.writeValueWithoutResponse(probe));
+      } else if (typeof this.auxChar.writeValueWithResponse === "function") {
+        await this._enqueueGatt(() => this.auxChar.writeValueWithResponse(probe));
+      } else if (typeof this.auxChar.writeValue === "function") {
+        await this._enqueueGatt(() => this.auxChar.writeValue(probe));
+      }
+      this.log("AUX[0004] probe sent (ATRV\\r).");
+    } catch (err) {
+      this.log(`AUX[0004] probe skipped: ${err?.message || err}`);
+    }
+  }
+
+  _armTelemetryFailSafe() {
+    clearInterval(this._telemetryGuardTimer);
+    this._telemetryFailSafeStage = 0;
+
+    this._telemetryGuardTimer = setInterval(() => {
+      if (!this.connected || this._recoveringGatt || document.hidden) return;
+      const now = performance.now();
+      const rxAlive = this.lastRxTs && (now - this.lastRxTs) < 6500;
+      const pidStale = !this._lastDecodedPidAt || (now - this._lastDecodedPidAt) > 7500;
+
+      if (!rxAlive && this.queue.length === 0) {
+        this.enqueue("ATRV");
+        this.enqueue("010C");
+        return;
+      }
+
+      if (rxAlive && pidStale) {
+        this._telemetryFailSafeStage++;
+        this.log(`Fail-safe #${this._telemetryFailSafeStage}: RX active without decoded ECU PIDs.`);
+
+        if (this._telemetryFailSafeStage === 1) {
+          for (const cmd of ["ATE0", "ATL0", "ATS0", "ATCAF1", "ATAR", "010C", "010D", "0105"]) {
+            this.enqueue(cmd);
+          }
+        } else if (this._telemetryFailSafeStage === 2) {
+          for (const cmd of ["ATSP6", "ATSH7DF", "010C", "010D"]) {
+            this.enqueue(cmd);
+          }
+        } else if (this._telemetryFailSafeStage === 3) {
+          this._probeAuxSideband();
+          this.enqueue("ATDPN");
+          this.enqueue("0101");
+        } else {
+          this._writeMode = this._writeMode === "noResp" ? "withResp" : "noResp";
+          this._telemetryFailSafeStage = 0;
+          this._recoverGattStall?.();
+        }
+      }
+    }, 4500);
   }
 
   _markBitmapPids(basePid, hexData) {
@@ -777,6 +871,7 @@ export class ObdEngine {
       return;
     }
 
+    let decodedPid = false;
     for (let i = 0; i + 3 < hex.length; i += 2) {
       const isMode01 = hex.slice(i, i + 2) === "41";
       const isUds = hex.slice(i, i + 2) === "62" && i + 5 < hex.length;
@@ -788,20 +883,29 @@ export class ObdEngine {
 
       if (isMode01 && (pid === "00" || pid === "20" || pid === "40")) {
         this._markBitmapPids(`01${pid}`, hex.slice(i + 4, i + 12));
+        decodedPid = true;
         i += 8;
-      } else if (pid === "04" && i + off + 1 < hex.length) { patch.load = (b(0) * 100) / 255; i += 2; }
-      else if (pid === "0B" && i + off + 1 < hex.length) { patch.mapKpa = b(0); i += 2; }
-      else if (pid === "0C" && i + off + 3 < hex.length) { patch.rpm = ((b(0) * 256) + b(1)) / 4; i += 4; }
-      else if (pid === "0D" && i + off + 1 < hex.length) { patch.mph = b(0) * 0.621371; i += 2; }
-      else if (pid === "05" && i + off + 1 < hex.length) { patch.coolantF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
-      else if (pid === "0F" && i + off + 1 < hex.length) { patch.iatF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
-      else if (pid === "10" && i + off + 3 < hex.length) { patch.mafGs = ((b(0) * 256) + b(1)) / 100; i += 4; }
-      else if (pid === "11" && i + off + 1 < hex.length) { patch.tps = (b(0) * 100) / 255; i += 2; }
-      else if (pid === "0E" && i + off + 1 < hex.length) { patch.timing = b(0) / 2 - 64; i += 2; }
-      else if (pid === "23" && i + off + 3 < hex.length) { patch.rail = ((b(0) * 256) + b(1)) * 10 * 0.145038; i += 4; }
-      else if (pid === "42" && i + off + 3 < hex.length) { patch.volts = ((b(0) * 256) + b(1)) / 1000; i += 4; }
-      else if (pid === "46" && i + off + 1 < hex.length) { patch.ambientF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
-      else if (pid === "5C" && i + off + 1 < hex.length) { patch.oilF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      } else if (pid === "04" && i + off + 1 < hex.length) { patch.load = (b(0) * 100) / 255; decodedPid = true; i += 2; }
+      else if (pid === "0B" && i + off + 1 < hex.length) { patch.mapKpa = b(0); decodedPid = true; i += 2; }
+      else if (pid === "0C" && i + off + 3 < hex.length) { patch.rpm = ((b(0) * 256) + b(1)) / 4; decodedPid = true; i += 4; }
+      else if (pid === "0D" && i + off + 1 < hex.length) { patch.mph = b(0) * 0.621371; decodedPid = true; i += 2; }
+      else if (pid === "05" && i + off + 1 < hex.length) { patch.coolantF = ((b(0) - 40) * 9) / 5 + 32; decodedPid = true; i += 2; }
+      else if (pid === "0F" && i + off + 1 < hex.length) { patch.iatF = ((b(0) - 40) * 9) / 5 + 32; decodedPid = true; i += 2; }
+      else if (pid === "10" && i + off + 3 < hex.length) { patch.mafGs = ((b(0) * 256) + b(1)) / 100; decodedPid = true; i += 4; }
+      else if (pid === "11" && i + off + 1 < hex.length) { patch.tps = (b(0) * 100) / 255; decodedPid = true; i += 2; }
+      else if (pid === "0E" && i + off + 1 < hex.length) { patch.timing = b(0) / 2 - 64; decodedPid = true; i += 2; }
+      else if (pid === "23" && i + off + 3 < hex.length) { patch.rail = ((b(0) * 256) + b(1)) * 10 * 0.145038; decodedPid = true; i += 4; }
+      else if (pid === "42" && i + off + 3 < hex.length) { patch.volts = ((b(0) * 256) + b(1)) / 1000; decodedPid = true; i += 4; }
+      else if (pid === "46" && i + off + 1 < hex.length) { patch.ambientF = ((b(0) - 40) * 9) / 5 + 32; decodedPid = true; i += 2; }
+      else if (pid === "5C" && i + off + 1 < hex.length) { patch.oilF = ((b(0) - 40) * 9) / 5 + 32; decodedPid = true; i += 2; }
+    }
+
+    if (decodedPid) {
+      this._decodedPidFrames++;
+      this._lastDecodedPidAt = performance.now();
+      this._telemetryFailSafeStage = 0;
+      patch.ecuLive = true;
+      patch.decodedPidFrames = this._decodedPidFrames;
     }
 
     if (Object.keys(patch).length > 1) this.ingest(patch);
@@ -821,6 +925,8 @@ export class ObdEngine {
     }
     if (sample.gear) s.gear = sample.gear;
     if (typeof sample.rttMs === "number") s.rttMs = sample.rttMs;
+    if (typeof sample.ecuLive === "boolean") s.ecuLive = sample.ecuLive;
+    if (typeof sample.decodedPidFrames === "number") s.decodedPidFrames = sample.decodedPidFrames;
     s.verifiedCount = verifiedCount;
 
     if (!s.coolantAlert && s.coolantF >= 225) s.coolantAlert = true;
