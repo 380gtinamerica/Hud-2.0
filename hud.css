@@ -15,10 +15,12 @@
   --bad: var(--needle-red);
   --rim-ice: rgba(125, 211, 252, 0.55);
   --rim-silver: rgba(226, 232, 240, 0.22);
-  --glass-top: rgba(18, 34, 68, 0.78);
-  --glass-bot: rgba(5, 9, 18, 0.92);
+  --glass-top: rgba(28, 52, 98, 0.84);
+  --glass-bot: rgba(9, 16, 32, 0.90);
   --alert-pulse: rgba(239, 68, 68, 0.55);
   --dim-alpha: 0;
+  --scene-brightness: 1.22;
+  --scene-contrast: 1.08;
 }
 
 * {
@@ -38,8 +40,26 @@ body {
   user-select: none;
 }
 
+body.drive-cruise {
+  --scene-brightness: 1.24;
+  --scene-contrast: 1.08;
+  --dim-alpha: 0;
+}
+
+body.drive-canyon {
+  --scene-brightness: 1.30;
+  --scene-contrast: 1.14;
+  --dim-alpha: 0;
+}
+
+body.drive-stealth {
+  --scene-brightness: 1.02;
+  --scene-contrast: 1.05;
+  --dim-alpha: 0.16;
+}
+
 body.stealth-mode {
-  --dim-alpha: 0.4;
+  --dim-alpha: 0.18;
 }
 
 .dim-veil {
@@ -351,15 +371,23 @@ body.stealth-mode {
 .map-wrap::before {
   content: ""; position: absolute; inset: 6px; border-radius: 9px;
   border: 1px solid rgba(125, 211, 252, 0.14); z-index: 3; pointer-events: none;
-  box-shadow: inset 0 0 36px rgba(3, 5, 10, 0.65);
+  box-shadow: inset 0 0 36px rgba(3, 5, 10, 0.42);
 }
 
-#maplibre-host, #map-2d-fallback { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.24s ease; }
+#maplibre-host, #map-2d-fallback {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  transition: opacity 0.24s ease, filter 0.25s ease;
+  filter: brightness(var(--scene-brightness)) contrast(var(--scene-contrast)) saturate(1.12);
+}
 #map-2d-fallback { display: none; z-index: 1; }
 .map-wrap.mode-2d #maplibre-host { opacity: 0; pointer-events: none; }
 .map-wrap.mode-2d #map-2d-fallback { display: block; }
 
-.map-horizon-fade { position: absolute; inset: 0 0 auto 0; height: 22%; background: linear-gradient(180deg, rgba(3, 5, 10, 0.68), transparent); pointer-events: none; z-index: 2; }
+.map-horizon-fade {
+  position: absolute; inset: 0 0 auto 0; height: 14%;
+  background: linear-gradient(180deg, rgba(3, 5, 10, 0.34), transparent);
+  pointer-events: none; z-index: 2;
+}
 
 .hud-overlay-top { position: absolute; top: 10px; left: 10px; right: 68px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; z-index: 4; pointer-events: none; }
 .hazard-stack { display: flex; flex-direction: column; gap: 4px; }
