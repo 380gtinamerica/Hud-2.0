@@ -17,6 +17,7 @@ export class HudLivenessMonitor {
     this._inFlight = false;
     this._lastSig = "";
     this._lastChangeAt = 0;
+    this._lastObservedRxTs = 0;
     this._lastDiagAt = 0;
     this._escalation = 0;
     this._origOnFrame = null;
@@ -25,7 +26,9 @@ export class HudLivenessMonitor {
 
   start() {
     if (this._timer) return;
-    this._lastChangeAt = performance.now();
+    const now = performance.now();
+    this._lastChangeAt = now;
+    this._lastObservedRxTs = this.engine?.lastRxTs || 0;
 
     if (!this._wrapped && this.engine) {
       this._origOnFrame = this.engine.onFrame;
@@ -68,10 +71,28 @@ export class HudLivenessMonitor {
     }).join("|");
   }
 
+  async _rebindNotifications(eng) {
+    if (typeof eng._attachNotifications === "function") {
+      await eng._attachNotifications(eng.rxChar, eng.auxChar);
+      return;
+    }
+    const handler = eng._onNotifyPrimary || eng._onNotify;
+    for (const ch of [eng.rxChar, eng.auxChar]) {
+      if (!ch?.startNotifications) continue;
+      if (handler && ch.removeEventListener) {
+        ch.removeEventListener("characteristicvaluechanged", handler);
+      }
+      await eng._enqueueGatt(() => ch.startNotifications());
+      if (handler && ch.addEventListener) {
+        ch.addEventListener("characteristicvaluechanged", handler);
+      }
+    }
+  }
+
   async _tick() {
     if (this._inFlight || document.hidden) return;
     const eng = this.engine;
-    if (!eng?.connected || eng._recoveringGatt) return;
+    if (!eng?.connected || eng.connecting || eng._recoveringGatt) return;
 
     const now = performance.now();
     const snap = this.getReadoutSnapshot?.();
@@ -84,6 +105,17 @@ export class HudLivenessMonitor {
       return;
     }
 
+    // Any fresh RX from 0003 or 0004 keeps the link out of escalation even if idling
+    const rxTs = eng.lastRxTs || 0;
+    const rxAgeMs = rxTs ? Math.round(now - rxTs) : -1;
+    if (rxTs && rxTs !== this._lastObservedRxTs) {
+      this._lastObservedRxTs = rxTs;
+      this._escalation = 0;
+    }
+    if (rxAgeMs >= 0 && rxAgeMs < this.stallMs) {
+      return;
+    }
+
     if (now - this._lastChangeAt < this.stallMs) return;
     if (now - this._lastDiagAt < this.cooldownMs) return;
 
@@ -91,19 +123,14 @@ export class HudLivenessMonitor {
     this._lastDiagAt = now;
     try {
       this._escalation++;
-      const rxAgeMs = eng.lastRxTs ? Math.round(now - eng.lastRxTs) : -1;
 
       if (this._escalation === 1) {
         this.onDiag?.(`Liveness check: unchanged ${Math.round((now - this._lastChangeAt) / 1000)}s (rxAge=${rxAgeMs}ms) — probing ATRV/010C.`);
         eng.enqueue?.("ATRV");
         eng.enqueue?.("010C");
       } else if (this._escalation === 2 && (rxAgeMs < 0 || rxAgeMs > this.stallMs)) {
-        this.onDiag?.("Liveness check: rebinding BLE notify listener.");
-        if (eng.rxChar?.startNotifications && eng.rxChar?.removeEventListener) {
-          eng.rxChar.removeEventListener("characteristicvaluechanged", eng._onNotify);
-          await eng._enqueueGatt(() => eng.rxChar.startNotifications());
-          eng.rxChar.addEventListener("characteristicvaluechanged", eng._onNotify);
-        }
+        this.onDiag?.("Liveness check: rebinding BLE notify listeners (RX/AUX).");
+        await this._rebindNotifications(eng);
       } else if (this._escalation >= 3 && typeof eng._recoverGattStall === "function") {
         this.onDiag?.("Liveness check: single GATT stall recovery.");
         this._escalation = 0;
