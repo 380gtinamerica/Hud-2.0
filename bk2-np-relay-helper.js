@@ -3,12 +3,21 @@ export function publishNowPlaying(payload, {
   storageKey = "bk2_np_payload",
   cacheKey = "bk2_np_cache"
 } = {}) {
+  if (payload == null) return;
   const serialized = typeof payload === "string" ? payload : JSON.stringify(payload);
   if (!serialized) return;
 
+  let cacheEntry = serialized;
+  try {
+    const parsed = typeof payload === "string" ? JSON.parse(payload) : payload;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      cacheEntry = JSON.stringify({ ...parsed, ts: parsed.ts ?? Date.now() });
+    }
+  } catch {}
+
   try {
     localStorage.setItem(storageKey, serialized);
-    localStorage.setItem(cacheKey, serialized);
+    localStorage.setItem(cacheKey, cacheEntry);
   } catch {}
 
   for (const name of channelNames) {
@@ -23,7 +32,10 @@ export function publishNowPlaying(payload, {
 
   try {
     window.dispatchEvent(new CustomEvent("bk2:now-playing", { detail: payload }));
-    window.postMessage({ type: "now_playing", payload }, "*");
+    const targetOrigin = window.location?.origin && window.location.origin !== "null"
+      ? window.location.origin
+      : "*";
+    window.postMessage({ type: "now_playing", payload }, targetOrigin);
   } catch {}
 
   try {
