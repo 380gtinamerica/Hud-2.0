@@ -30,6 +30,14 @@ export function createNowPlayingBridge({
 
   const storageSnapshot = new Map();
 
+  const safeGetStorage = (key) => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+
+  const safeSetStorage = (key, value) => {
+    try { localStorage.setItem(key, value); } catch {}
+  };
+
   const normalize = (raw) => {
     if (!raw) return null;
     if (Array.isArray(raw)) {
@@ -99,8 +107,8 @@ export function createNowPlayingBridge({
 
     try {
       document.body?.setAttribute("data-bk2-np", JSON.stringify(item));
-      localStorage.setItem(cacheKey, JSON.stringify({ ...item, ts: now }));
     } catch {}
+    safeSetStorage(cacheKey, JSON.stringify({ ...item, ts: now }));
   };
 
   const ingest = (raw, opts = {}) => {
@@ -132,13 +140,11 @@ export function createNowPlayingBridge({
 
   const scanStorage = () => {
     for (const key of allStorageKeys) {
-      try {
-        const val = localStorage.getItem(key);
-        if (val && val !== storageSnapshot.get(key)) {
-          storageSnapshot.set(key, val);
-          ingest(val);
-        }
-      } catch {}
+      const val = safeGetStorage(key);
+      if (val && val !== storageSnapshot.get(key)) {
+        storageSnapshot.set(key, val);
+        ingest(val);
+      }
     }
   };
 
@@ -210,6 +216,7 @@ export function createNowPlayingBridge({
 
   const prevSetNowPlaying = window.setNowPlaying;
   const prevBk2Set = window.__bk2SetNowPlaying;
+  const prevMediaUpdate = window.onMediaUpdate;
   window.__bk2SetNowPlaying = (payload) => ingest(payload, { force: true });
   window.setNowPlaying = (payload) => ingest(payload, { force: true });
   window.onMediaUpdate = (payload) => ingest(payload, { force: true });
@@ -217,9 +224,9 @@ export function createNowPlayingBridge({
   const getRelayUrls = () => {
     const raw = typeof relayInput === "function"
       ? relayInput()
-      : (relayInput?.value ?? localStorage.getItem("bk2_np_relay") ?? "");
+      : (relayInput?.value ?? safeGetStorage("bk2_np_relay") ?? "");
     const urls = String(raw).split(/[\n,]+/).map((u) => u.trim()).filter(Boolean);
-    if (localStorage.getItem("bk2_np_sweep") === "1") {
+    if (safeGetStorage("bk2_np_sweep") === "1") {
       for (const h of ["127.0.0.1", "localhost"]) {
         for (const p of [8080, 8765, 9000, 18210]) {
           for (const path of ["/now-playing", "/media", "/np", "/status"]) {
@@ -240,16 +247,18 @@ export function createNowPlayingBridge({
     if (!urls.length) return;
 
     inFlight = true;
-    activeController?.abort();
-    activeController = new AbortController();
-    const timer = setTimeout(() => activeController?.abort(), 1400);
+    const sweepEnabled = safeGetStorage("bk2_np_sweep") === "1";
 
     try {
       for (const base of urls.slice(0, 16)) {
+        if (destroyed) return;
+        const controller = new AbortController();
+        activeController = controller;
+        const timer = setTimeout(() => controller.abort(), 1400);
         try {
           const sep = base.includes("?") ? "&" : "?";
           const target = force ? `${base}${sep}_t=${Date.now()}` : base;
-          const res = await fetch(target, { cache: "no-store", signal: activeController.signal });
+          const res = await fetch(target, { cache: "no-store", signal: controller.signal });
           if (!res.ok) continue;
           const text = (await res.text()).trim();
           if (!text) continue;
@@ -262,18 +271,27 @@ export function createNowPlayingBridge({
           }
         } catch (err) {
           if (err?.name === "AbortError") continue;
-          if (localStorage.getItem("bk2_np_sweep") !== "1" && Date.now() - lastErrAt > 20000) {
+          if (!sweepEnabled && Date.now() - lastErrAt > 20000) {
             lastErrAt = Date.now();
             log(`NP relay err (${base}): ${err?.message || err}`);
           }
+        } finally {
+          clearTimeout(timer);
+          if (activeController === controller) activeController = null;
         }
       }
       if (lastGood) render(lastGood);
     } finally {
-      clearTimeout(timer);
       inFlight = false;
     }
   };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "visible" && !destroyed) {
+      pollRelay(true);
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
 
   scanStorage();
   readSeeds();
@@ -291,6 +309,7 @@ export function createNowPlayingBridge({
       activeController?.abort();
       attrObserver?.disconnect?.();
       for (const bc of channels) { try { bc.close(); } catch {} }
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("message", onMessage);
       navigator.serviceWorker?.removeEventListener?.("message", onSwMessage);
@@ -300,7 +319,7 @@ export function createNowPlayingBridge({
       }
       window.__bk2SetNowPlaying = prevBk2Set;
       window.setNowPlaying = prevSetNowPlaying;
-      delete window.onMediaUpdate;
+      window.onMediaUpdate = prevMediaUpdate;
     }
   };
 }
