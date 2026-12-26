@@ -1,10 +1,12 @@
-const CACHE_NAME = "bk2-hud-v87";
+const CACHE_NAME = "bk2-hud-v87-ad20";
 const CORE_ASSETS = [
   "./",
   "./index.html",
+  "./manifest.json",
   "./obd-engine.js",
   "./hud-liveness.js",
-  "./now-playing-bridge.js"
+  "./now-playing-bridge.js",
+  "./bk2-np-relay-helper.js"
 ];
 
 self.addEventListener("install", (event) => {
@@ -32,8 +34,10 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)).catch(() => {});
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)).catch(() => {});
+        }
         return res;
       })
       .catch(() => caches.match(event.request))
