@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#03050a" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=86" />
+  <link rel="manifest" href="./manifest.json?v=87" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v86</title>
+  <title>BK2 Genesis Coupe 380GT HUD · v87</title>
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=86" />
+  <link rel="stylesheet" href="./hud.css?v=87" />
 </head>
 <body>
   <div id="dim-veil" class="dim-veil"></div>
@@ -174,7 +174,7 @@
     </div>
     <div class="settings-group">
       <div class="settings-group-title">2. Display &amp; Ergonomics</div>
-      <button id="set-stealth" class="settings-item" type="button"><span>Stealth / Dim (-40%)</span><span id="set-stealth-state" class="label">OFF</span></button>
+      <button id="set-stealth" class="settings-item" type="button"><span>Stealth / Dim</span><span id="set-stealth-state" class="label">OFF</span></button>
       <button id="set-swap" class="settings-item" type="button"><span>Swap L/R Columns</span><span id="set-swap-state" class="label">STD</span></button>
       <button id="set-audio" class="settings-item" type="button"><span>Chimes &amp; Voice Alerts</span><span id="set-audio-state" class="label">ON</span></button>
       <button id="set-perms" class="settings-item" type="button"><span>Permissions &amp; Wake Lock</span><span class="label">OPEN</span></button>
@@ -243,8 +243,8 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=86";
-    import { MapEngine } from "./map-engine.js?v=86";
+    import { ObdEngine } from "./obd-engine.js?v=87";
+    import { MapEngine } from "./map-engine.js?v=87";
 
     const $ = (id) => document.getElementById(id);
     const cache = Object.create(null);
@@ -430,7 +430,7 @@
       document.body.classList.remove("drive-cruise", "drive-canyon", "drive-stealth");
       document.body.classList.add(`drive-${mode}`);
       document.querySelectorAll(".mode-chip").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
-      if (mode === "stealth") { stealthOn = true; obd.audioEnabled = false; mapEngine.setPitchProfile(42, 16.5); }
+      if (mode === "stealth") { stealthOn = true; obd.audioEnabled = false; mapEngine.setPitchProfile(48, 16.5); }
       else if (mode === "canyon") { stealthOn = false; obd.audioEnabled = true; mapEngine.setPitchProfile(68, 18.2); }
       else { stealthOn = false; obd.audioEnabled = true; mapEngine.setPitchProfile(62, null); }
       localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0");
@@ -578,7 +578,7 @@
     };
     $("btn-demo").onclick = () => toggleDemo(); $("set-demo").onclick = () => toggleDemo();
 
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=86", { scope: "./" }).catch(() => {}); });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=87", { scope: "./" }).catch(() => {}); });
   </script>
 </body>
 </html>
