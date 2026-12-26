@@ -32,24 +32,12 @@ const PID_SPECS = [
   { pid: "0110", key: "mafGs", min: 0, max: 650 }
 ];
 
-// Cross-standard PID aliases (SAE J1979 / ISO 15031-5 / UDS-mapped 22xxxx tags)
-const PID_ALIASES = {
-  "010C": ["010C", "22F40C"],
-  "010D": ["010D", "22F40D"],
-  "0105": ["0105", "22F405"],
-  "010F": ["010F", "22F40F"],
-  "0111": ["0111", "22F411"],
-  "0142": ["0142", "22F442"]
-};
-
-const I18N_MESSAGES = {
-  en: { bleReady: "BLE ready", noData: "No ECU data yet", recovered: "GATT recovered", disconnected: "BLE disconnected" },
-  es: { bleReady: "BLE listo", noData: "Sin datos ECU aún", recovered: "GATT recuperado", disconnected: "BLE desconectado" },
-  fr: { bleReady: "BLE prêt", noData: "Aucune donnée ECU", recovered: "GATT rétabli", disconnected: "BLE déconnecté" },
-  de: { bleReady: "BLE bereit", noData: "Noch keine ECU-Daten", recovered: "GATT wiederhergestellt", disconnected: "BLE getrennt" },
-  ja: { bleReady: "BLE準備完了", noData: "ECUデータ未受信", recovered: "GATT復旧", disconnected: "BLE切断" },
-  ko: { bleReady: "BLE 준비됨", noData: "ECU 데이터 없음", recovered: "GATT 복구됨", disconnected: "BLE 연결 끊김" },
-  zh: { bleReady: "BLE 就绪", noData: "暂无 ECU 数据", recovered: "GATT 已恢复", disconnected: "BLE 已断开" }
+const DTC_DICT = {
+  P0133: "O2 Sensor Slow Response (B1S1)",
+  P0300: "Random/Multiple Cylinder Misfire",
+  P0420: "Catalyst System Efficiency Below Threshold",
+  P0171: "System Too Lean (Bank 1)",
+  P0115: "Engine Coolant Temp Circuit"
 };
 
 class RingBuffer {
@@ -71,27 +59,17 @@ class RingBuffer {
   }
 }
 
-const DTC_DICT = {
-  P0133: "O2 Sensor Slow Response (B1S1)",
-  P0300: "Random/Multiple Cylinder Misfire",
-  P0420: "Catalyst System Efficiency Below Threshold",
-  P0171: "System Too Lean (Bank 1)",
-  P0115: "Engine Coolant Temp Circuit"
-};
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class ObdEngine {
-  constructor({ onFrame, onLog, onQueueChange, onDtcs, onStateChange, onCapabilities, lang } = {}) {
+  constructor({ onFrame, onLog, onQueueChange, onDtcs, onStateChange, onCapabilities } = {}) {
+    this.version = "v87";
     this.onFrame = onFrame;
     this.onLog = onLog;
     this.onQueueChange = onQueueChange;
     this.onDtcs = onDtcs;
     this.onStateChange = onStateChange;
     this.onCapabilities = onCapabilities;
-
-    this.lang = (lang || localStorage.getItem("bk2_lang") || navigator.language || "en").slice(0, 2).toLowerCase();
-    if (!I18N_MESSAGES[this.lang]) this.lang = "en";
 
     this.device = null;
     this.server = null;
@@ -106,7 +84,7 @@ export class ObdEngine {
 
     this._gattChain = Promise.resolve();
     this._gattInFlight = false;
-    this._writeMode = "withResp"; // Fail-safe default for Android Web Bluetooth stacks
+    this._writeMode = "withResp";
     this._consecutiveGattErrs = 0;
     this._recoveringGatt = false;
     this._pollPausedUntil = 0;
@@ -122,7 +100,6 @@ export class ObdEngine {
     this.promptWaiter = null;
     this.rxBuffer = "";
     this.lastCmd = "";
-    this.batchSupported = false;
     this.supportedPids = new Set();
     this._noDataCounts = Object.create(null);
     this.lastCapsResetAt = 0;
@@ -137,7 +114,6 @@ export class ObdEngine {
 
     this.capabilities = {
       elmReady: false,
-      protocol: "AUTO",
       mode01: true,
       mode03: "unknown",
       mode04: "unknown",
@@ -165,16 +141,6 @@ export class ObdEngine {
     this._bindAutoReconnectTriggers();
   }
 
-  setLocale(lang) {
-    const code = String(lang || "en").slice(0, 2).toLowerCase();
-    this.lang = I18N_MESSAGES[code] ? code : "en";
-    localStorage.setItem("bk2_lang", this.lang);
-  }
-
-  t(key) {
-    return I18N_MESSAGES[this.lang]?.[key] || I18N_MESSAGES.en[key] || key;
-  }
-
   log(msg) { this.onLog?.(msg); }
   emitQueue() { this.onQueueChange?.(this.queue.length); }
   emitState() { this.onStateChange?.(); }
@@ -184,11 +150,8 @@ export class ObdEngine {
     const run = this._gattChain.then(async () => {
       while (this._gattInFlight) await sleep(35);
       this._gattInFlight = true;
-      try {
-        return await fn();
-      } finally {
-        this._gattInFlight = false;
-      }
+      try { return await fn(); }
+      finally { this._gattInFlight = false; }
     });
     this._gattChain = run.catch(() => {});
     return run;
@@ -280,15 +243,12 @@ export class ObdEngine {
         this.txChar = tx;
         this.rxChar = rx;
         const props = this.txChar.properties || {};
-        this._writeMode = props.write ? "withResp" : (props.writeWithoutResponse ? "noResp" : "withResp");
+        this._writeMode = props.write ? "withResp" : "noResp";
 
-        if (this.rxChar) {
-          const rxProps = this.rxChar.properties || {};
-          if ((rxProps.notify || rxProps.indicate) && typeof this.rxChar.startNotifications === "function") {
-            await this._enqueueGatt(() => this.rxChar.startNotifications());
-            this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
-            this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
-          }
+        if (this.rxChar?.properties?.notify || this.rxChar?.properties?.indicate) {
+          await this._enqueueGatt(() => this.rxChar.startNotifications());
+          this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
+          this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
         }
 
         this.connected = true;
@@ -303,7 +263,7 @@ export class ObdEngine {
         this.queue = [];
         this.busy = false;
         this.resetCapabilities(true);
-        this.log(`${this.t("bleReady")} via ${serviceUuid} (${this._writeMode})`);
+        this.log(`[${this.version}] BLE ready via ${serviceUuid} (${this._writeMode}) TX=${this.txChar.uuid} RX=${this.rxChar?.uuid || "none"}`);
         this.emitState();
 
         await this._initElm327();
@@ -384,7 +344,7 @@ export class ObdEngine {
     clearInterval(this.watchdogTimer);
     this.watchdogTimer = null;
     this._resolvePrompt();
-    this.log(`${this.t("disconnected")} — reconnecting when discoverable.`);
+    this.log("BLE disconnected — reconnecting when discoverable.");
     this.emitState();
     if (!this.manualDisconnect && !this._recoveringGatt) this._scheduleReconnect();
   };
@@ -410,7 +370,6 @@ export class ObdEngine {
     if (bytes.length > 0 && printable / bytes.length >= 0.7) {
       return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
     }
-    // Binary/raw frame fallback (e.g. non-ASCII dongle frames)
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(" ").toUpperCase();
     return `${hex}\r>`;
   }
@@ -492,19 +451,11 @@ export class ObdEngine {
       return this.txChar.writeValueWithoutResponse(payload);
     }
     if (mode === "withResp") {
-      if (typeof this.txChar.writeValueWithResponse === "function") {
-        return this.txChar.writeValueWithResponse(payload);
-      }
-      if (typeof this.txChar.writeValue === "function") {
-        return this.txChar.writeValue(payload);
-      }
+      if (typeof this.txChar.writeValueWithResponse === "function") return this.txChar.writeValueWithResponse(payload);
+      if (typeof this.txChar.writeValue === "function") return this.txChar.writeValue(payload);
     }
-    if (props.write && typeof this.txChar.writeValueWithResponse === "function") {
-      return this.txChar.writeValueWithResponse(payload);
-    }
-    if (props.writeWithoutResponse && typeof this.txChar.writeValueWithoutResponse === "function") {
-      return this.txChar.writeValueWithoutResponse(payload);
-    }
+    if (props.write && typeof this.txChar.writeValueWithResponse === "function") return this.txChar.writeValueWithResponse(payload);
+    if (props.writeWithoutResponse && typeof this.txChar.writeValueWithoutResponse === "function") return this.txChar.writeValueWithoutResponse(payload);
     return this.txChar.writeValue(payload);
   }
 
@@ -525,8 +476,7 @@ export class ObdEngine {
           return true;
         } catch (err) {
           lastErr = err;
-          const msg = String(err?.message || err);
-          if (/already in progress|gatt operation/i.test(msg)) {
+          if (/already in progress|gatt operation/i.test(String(err?.message || err))) {
             this._consecutiveGattErrs++;
             this._gattBusyStreak++;
             await sleep(180 * (attempt + 1));
@@ -550,12 +500,8 @@ export class ObdEngine {
     this.log("GATT stalled — cycling link & switching write mode.");
 
     try {
-      if (this.rxChar?.removeEventListener) {
-        this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
-      }
-      if (this.device.gatt?.connected) {
-        try { this.device.gatt.disconnect(); } catch {}
-      }
+      if (this.rxChar?.removeEventListener) this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
+      if (this.device.gatt?.connected) { try { this.device.gatt.disconnect(); } catch {} }
       await sleep(550);
 
       this.server = await this._enqueueGatt(() => this.device.gatt.connect());
@@ -565,7 +511,7 @@ export class ObdEngine {
       this.rxChar = rx;
       this._writeMode = this._writeMode === "withResp" ? "noResp" : "withResp";
 
-      if (this.rxChar?.startNotifications) {
+      if (this.rxChar?.properties?.notify || this.rxChar?.properties?.indicate) {
         await this._enqueueGatt(() => this.rxChar.startNotifications());
         this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
         this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
@@ -575,7 +521,7 @@ export class ObdEngine {
       this.rxBuffer = "";
       this._consecutiveGattErrs = 0;
       this._gattBusyStreak = 0;
-      this.log(`${this.t("recovered")} (${this._writeMode}) via ${serviceUuid}`);
+      this.log(`GATT recovered (${this._writeMode}) via ${serviceUuid}`);
       this.emitState();
       await this._initElm327();
     } catch (err) {
@@ -605,11 +551,8 @@ export class ObdEngine {
         this._lastTxFailLogAt = now;
         this.log(`TX fail (${cmd}): ${err?.message || err}`);
       }
-      if (this._consecutiveGattErrs >= 6) {
-        this._recoverGattStall();
-      } else {
-        await sleep(260);
-      }
+      if (this._consecutiveGattErrs >= 6) this._recoverGattStall();
+      else await sleep(260);
       return;
     }
 
@@ -630,11 +573,7 @@ export class ObdEngine {
   }
 
   async _initElm327() {
-    const initCmds = [
-      "ATZ", "ATE0", "ATL0", "ATS0", "ATSP0", "ATCAF1",
-      "ATDP", "ATRV", "0100", "010C", "010D", "0105"
-    ];
-    for (const cmd of initCmds) {
+    for (const cmd of ["ATZ", "ATE0", "ATL0", "ATS0", "ATSP0", "ATCAF1", "ATDP", "ATRV", "0100", "010C", "010D", "0105"]) {
       if (!this.queue.includes(cmd)) this.queue.push(cmd);
     }
     this.emitQueue();
@@ -645,14 +584,12 @@ export class ObdEngine {
     clearInterval(this.watchdogTimer);
     this.watchdogTimer = setInterval(() => {
       if (!this.connected || this._recoveringGatt) return;
-      const now = performance.now();
-      // If we got BLE link but zero RX bytes for 6s, re-probe AT/voltage/CAN headers
-      if (!this.lastRxTs || now - this.lastRxTs > 6000) {
+      if (!this.lastRxTs || performance.now() - this.lastRxTs > 6000) {
         this.enqueue("ATRV");
         this.enqueue("010C");
-        if (!this._protocolFallbackTried && this.reconnectAttempt >= 0) {
+        if (!this._protocolFallbackTried) {
           this._protocolFallbackTried = true;
-          this.enqueue("ATSP6"); // ISO 15765-4 CAN 500k 11-bit (common Hyundai/KDM)
+          this.enqueue("ATSP6");
           this.enqueue("010C");
         }
       }
@@ -665,8 +602,7 @@ export class ObdEngine {
     const baseNum = parseInt(basePid.slice(2), 16);
     for (let bit = 0; bit < 32; bit++) {
       if ((mask >>> (31 - bit)) & 1) {
-        const pidHex = `01${(baseNum + bit + 1).toString(16).toUpperCase().padStart(2, "0")}`;
-        this.supportedPids.add(pidHex);
+        this.supportedPids.add(`01${(baseNum + bit + 1).toString(16).toUpperCase().padStart(2, "0")}`);
       }
     }
     for (const spec of PID_SPECS) {
@@ -723,7 +659,6 @@ export class ObdEngine {
     if (win.length > 3) win.shift();
     this._sampleWindow.set(key, win);
 
-    // Emit immediate first-frame value so UI is never blank while locking median
     if (win.length < 3) return { verified: false, value: win[win.length - 1] };
     const sorted = [...win].sort((a, b) => a - b);
     const spread = Math.max(...win) - Math.min(...win);
@@ -763,8 +698,7 @@ export class ObdEngine {
     const rttMs = this.lastCmdSentAt ? Math.round(performance.now() - this.lastCmdSentAt) : null;
     const patch = { rttMs };
 
-    // Voltage in V, mV, or localized labels
-    const voltMatch = line.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:V|VDC|VOLT(?:S|IOS)?)/i);
+    const voltMatch = line.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:V|VDC|VOLT(?:S)?)/i);
     if (voltMatch) {
       const v = parseFloat(voltMatch[1]);
       patch.volts = v > 100 ? v / 1000 : v;
@@ -772,18 +706,17 @@ export class ObdEngine {
       return;
     }
 
-    // Strip CAN headers (e.g. 7E8 04 41 0C ...) and ISO-TP frame counters
     const tokens = line.trim().split(/\s+/);
     let hex = line.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
-    if (tokens.length >= 3 && /^[0-9A-F]{3}$/i.test(tokens[0]) && /^7E[89ABCDEF]$/i.test(tokens[0])) {
-      const payloadTokens = tokens.slice(1).filter((t) => /^[0-9A-F]{2}$/i.test(t));
-      const pci = parseInt(payloadTokens[0] || "0", 16);
-      if ((pci >> 4) === 0) hex = payloadTokens.slice(1).join("");
-      else if ((pci >> 4) === 1) { this._isoTpBuffer = payloadTokens.slice(2).join(""); return; }
-      else if ((pci >> 4) === 2) { this._isoTpBuffer += payloadTokens.slice(1).join(""); hex = this._isoTpBuffer; }
+    if (tokens.length >= 3 && /^7E[89ABCDEF]$/i.test(tokens[0])) {
+      const payload = tokens.slice(1).filter((t) => /^[0-9A-F]{2}$/i.test(t));
+      const pci = parseInt(payload[0] || "0", 16);
+      if ((pci >> 4) === 0) hex = payload.slice(1).join("");
+      else if ((pci >> 4) === 1) { this._isoTpBuffer = payload.slice(2).join(""); return; }
+      else if ((pci >> 4) === 2) { this._isoTpBuffer += payload.slice(1).join(""); hex = this._isoTpBuffer; }
     }
 
-    if (hex.startsWith("43") || hex.startsWith("47") || hex.startsWith("62")) {
+    if (hex.startsWith("43") || hex.startsWith("47")) {
       if (hex.startsWith("43")) this.capabilities.mode03 = "supported";
       if (hex.startsWith("47")) this.capabilities.mode07 = "supported";
       this.emitCaps();
@@ -811,25 +744,25 @@ export class ObdEngine {
       if (!isMode01 && !isUds) continue;
 
       const pid = isMode01 ? hex.slice(i + 2, i + 4) : hex.slice(i + 4, i + 6);
-      const offBase = isMode01 ? 4 : 6;
-      const b = (off) => parseInt(hex.slice(i + offBase + off * 2, i + offBase + off * 2 + 2), 16);
+      const off = isMode01 ? 4 : 6;
+      const b = (k) => parseInt(hex.slice(i + off + k * 2, i + off + k * 2 + 2), 16);
 
       if (isMode01 && (pid === "00" || pid === "20" || pid === "40")) {
         this._markBitmapPids(`01${pid}`, hex.slice(i + 4, i + 12));
         i += 8;
-      } else if (pid === "04" && i + offBase + 1 < hex.length) { patch.load = (b(0) * 100) / 255; i += 2; }
-      else if (pid === "0B" && i + offBase + 1 < hex.length) { patch.mapKpa = b(0); i += 2; }
-      else if (pid === "0C" && i + offBase + 3 < hex.length) { patch.rpm = ((b(0) * 256) + b(1)) / 4; i += 4; }
-      else if (pid === "0D" && i + offBase + 1 < hex.length) { patch.mph = b(0) * 0.621371; i += 2; }
-      else if (pid === "05" && i + offBase + 1 < hex.length) { patch.coolantF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
-      else if (pid === "0F" && i + offBase + 1 < hex.length) { patch.iatF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
-      else if (pid === "10" && i + offBase + 3 < hex.length) { patch.mafGs = ((b(0) * 256) + b(1)) / 100; i += 4; }
-      else if (pid === "11" && i + offBase + 1 < hex.length) { patch.tps = (b(0) * 100) / 255; i += 2; }
-      else if (pid === "0E" && i + offBase + 1 < hex.length) { patch.timing = b(0) / 2 - 64; i += 2; }
-      else if (pid === "23" && i + offBase + 3 < hex.length) { patch.rail = ((b(0) * 256) + b(1)) * 10 * 0.145038; i += 4; }
-      else if (pid === "42" && i + offBase + 3 < hex.length) { patch.volts = ((b(0) * 256) + b(1)) / 1000; i += 4; }
-      else if (pid === "46" && i + offBase + 1 < hex.length) { patch.ambientF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
-      else if (pid === "5C" && i + offBase + 1 < hex.length) { patch.oilF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      } else if (pid === "04" && i + off + 1 < hex.length) { patch.load = (b(0) * 100) / 255; i += 2; }
+      else if (pid === "0B" && i + off + 1 < hex.length) { patch.mapKpa = b(0); i += 2; }
+      else if (pid === "0C" && i + off + 3 < hex.length) { patch.rpm = ((b(0) * 256) + b(1)) / 4; i += 4; }
+      else if (pid === "0D" && i + off + 1 < hex.length) { patch.mph = b(0) * 0.621371; i += 2; }
+      else if (pid === "05" && i + off + 1 < hex.length) { patch.coolantF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      else if (pid === "0F" && i + off + 1 < hex.length) { patch.iatF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      else if (pid === "10" && i + off + 3 < hex.length) { patch.mafGs = ((b(0) * 256) + b(1)) / 100; i += 4; }
+      else if (pid === "11" && i + off + 1 < hex.length) { patch.tps = (b(0) * 100) / 255; i += 2; }
+      else if (pid === "0E" && i + off + 1 < hex.length) { patch.timing = b(0) / 2 - 64; i += 2; }
+      else if (pid === "23" && i + off + 3 < hex.length) { patch.rail = ((b(0) * 256) + b(1)) * 10 * 0.145038; i += 4; }
+      else if (pid === "42" && i + off + 3 < hex.length) { patch.volts = ((b(0) * 256) + b(1)) / 1000; i += 4; }
+      else if (pid === "46" && i + off + 1 < hex.length) { patch.ambientF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
+      else if (pid === "5C" && i + off + 1 < hex.length) { patch.oilF = ((b(0) - 40) * 9) / 5 + 32; i += 2; }
     }
 
     if (Object.keys(patch).length > 1) this.ingest(patch);
