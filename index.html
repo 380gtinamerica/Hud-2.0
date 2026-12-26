@@ -241,9 +241,10 @@
 
   <aside id="drawer" class="drawer">
     <div class="row" style="justify-content:space-between;">
-      <strong>Watchdog, Relay &amp; Event Log (v87)</strong>
+      <strong>Watchdog, Relay &amp; Event Log (v87-ad20-fs)</strong>
       <div class="row">
         <button id="btn-probe" type="button">Probe ATRV/010C</button>
+        <button id="btn-can6" type="button">Force CAN 500k</button>
         <button id="btn-recover" type="button">Cycle GATT</button>
         <button id="btn-clear-log" type="button">Clear Log</button>
         <button id="btn-close-drawer" type="button">Close</button>
@@ -259,10 +260,10 @@
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=87";
-    import { HudLivenessMonitor } from "./hud-liveness.js?v=87";
-    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87";
-    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87";
+    import { ObdEngine } from "./obd-engine.js?v=87-ad20-fs";
+    import { HudLivenessMonitor } from "./hud-liveness.js?v=87-ad20-fs";
+    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87-ad20-fs";
+    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87-ad20-fs";
 
     const $ = (id) => document.getElementById(id);
     const logEl = $("event-log");
@@ -288,6 +289,7 @@
     updateSweepLabel();
 
     let lastFrameAt = 0;
+    let lastPidFrameAt = 0;
 
     function drawHistory(history) {
       const w = canvas.width;
@@ -349,9 +351,19 @@
       },
       onFrame: (frame) => {
         lastFrameAt = performance.now();
+        if (frame.ecuLive) lastPidFrameAt = lastFrameAt;
+
         const dataPill = $("data-pill");
-        dataPill.textContent = frame.verifiedCount > 0 ? "OBD LIVE" : "OBD FIRST-FRAME";
-        dataPill.className = frame.verifiedCount > 0 ? "pill ok" : "pill warn";
+        if (frame.ecuLive && frame.verifiedCount > 0) {
+          dataPill.textContent = `OBD LIVE (${frame.decodedPidFrames || 0})`;
+          dataPill.className = "pill ok";
+        } else if (frame.ecuLive) {
+          dataPill.textContent = "OBD FIRST-FRAME";
+          dataPill.className = "pill warn";
+        } else {
+          dataPill.textContent = "OBD LINK ONLY";
+          dataPill.className = "pill warn";
+        }
 
         $("val-rpm").textContent = fmtNum(frame.rpm, 0);
         $("val-mph").textContent = fmtNum(frame.mph, 0);
@@ -381,6 +393,7 @@
         tps: obd.state.tps,
         mapKpa: obd.state.mapKpa,
         load: obd.state.load,
+        ecuLive: obd.state.ecuLive,
         lastRxTs: obd.lastRxTs || 0
       }),
       onDiag: (msg) => {
@@ -399,26 +412,28 @@
     });
     window.npBridge = npBridge;
 
-    // Watchdog staleness indicator (tracks either RX[0003] or AUX[0004] via obd.lastRxTs)
     setInterval(() => {
       if (!obd.connected) {
         $("data-pill").textContent = "OBD OFF";
         $("data-pill").className = "pill";
         return;
       }
-      const latestTs = Math.max(lastFrameAt || 0, obd.lastRxTs || 0);
-      if (!latestTs) return;
-      const age = Math.round((performance.now() - latestTs) / 1000);
-      if (age >= 5 && !lastFrameAt) {
-        $("data-pill").textContent = `RX NO-FRAME (${age}s)`;
+      const now = performance.now();
+      const rxAge = obd.lastRxTs ? Math.round((now - obd.lastRxTs) / 1000) : -1;
+      const pidAge = lastPidFrameAt ? Math.round((now - lastPidFrameAt) / 1000) : -1;
+
+      if (rxAge >= 6) {
+        $("data-pill").textContent = `RX STALE (${rxAge}s)`;
+        $("data-pill").className = "pill bad";
+      } else if (!obd.state.ecuLive) {
+        $("data-pill").textContent = "OBD LINK ONLY";
         $("data-pill").className = "pill warn";
-      } else if (lastFrameAt && Math.round((performance.now() - lastFrameAt) / 1000) >= 5) {
-        $("data-pill").textContent = `OBD STALE (${Math.round((performance.now() - lastFrameAt) / 1000)}s)`;
+      } else if (pidAge >= 6) {
+        $("data-pill").textContent = `PID STALE (${pidAge}s)`;
         $("data-pill").className = "pill warn";
       }
     }, 1000);
 
-    // Controls
     $("btn-connect").addEventListener("click", () => {
       if (obd.connected) obd.disconnectBle();
       else obd.connectBle(false);
@@ -432,7 +447,14 @@
         appendLog("Probe skipped: BLE not connected.");
         return;
       }
-      for (const cmd of ["ATZ", "ATRV", "010C"]) obd.enqueue(cmd);
+      for (const cmd of ["ATZ", "ATRV", "010C", "010D"]) obd.enqueue(cmd);
+    });
+    $("btn-can6").addEventListener("click", () => {
+      if (!obd.connected) {
+        appendLog("CAN 500k skipped: BLE not connected.");
+        return;
+      }
+      for (const cmd of ["ATE0", "ATL0", "ATS0", "ATSP6", "ATSH7DF", "010C", "010D"]) obd.enqueue(cmd);
     });
     $("btn-recover").addEventListener("click", () => obd._recoverGattStall?.());
     $("btn-save-relay").addEventListener("click", () => {
@@ -454,7 +476,6 @@
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
-    // Silent auto-reconnect attempt if permission was already granted
     obd.tryPermittedReconnect?.();
 
     window.addEventListener("beforeunload", () => {
