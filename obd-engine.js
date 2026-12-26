@@ -56,6 +56,8 @@ const DTC_DICT = {
   P0115: "Engine Coolant Temp Circuit"
 };
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 export class ObdEngine {
   constructor({ onFrame, onLog, onQueueChange, onDtcs, onStateChange, onCapabilities } = {}) {
     this.onFrame = onFrame;
@@ -75,6 +77,16 @@ export class ObdEngine {
     this.manualDisconnect = false;
     this.reconnectTimer = null;
     this.reconnectAttempt = 0;
+
+    this._gattChain = Promise.resolve();
+    this._gattInFlight = false;
+    this._writeMode = "auto";
+    this._consecutiveGattErrs = 0;
+    this._recoveringGatt = false;
+    this._pollPausedUntil = 0;
+    this._gattBusyStreak = 0;
+    this._pollIntervalMs = 340;
+    this._lastTxFailLogAt = 0;
 
     this.queue = [];
     this.busy = false;
@@ -126,6 +138,20 @@ export class ObdEngine {
   emitState() { this.onStateChange?.(); }
   emitCaps() { this.onCapabilities?.({ ...this.capabilities, pids: { ...this.capabilities.pids } }); }
 
+  _enqueueGatt(fn) {
+    const run = this._gattChain.then(async () => {
+      while (this._gattInFlight) await sleep(35);
+      this._gattInFlight = true;
+      try {
+        return await fn();
+      } finally {
+        this._gattInFlight = false;
+      }
+    });
+    this._gattChain = run.catch(() => {});
+    return run;
+  }
+
   resetCapabilities(force = false) {
     const now = Date.now();
     if (!force && now - this.lastCapsResetAt < 8000) return;
@@ -133,6 +159,9 @@ export class ObdEngine {
 
     this.supportedPids.clear();
     this._noDataCounts = Object.create(null);
+    this._gattBusyStreak = 0;
+    this._consecutiveGattErrs = 0;
+    this._pollIntervalMs = 340;
     this.capabilities.mode03 = "unknown";
     this.capabilities.mode04 = "unknown";
     this.capabilities.mode06 = "unknown";
@@ -199,7 +228,7 @@ export class ObdEngine {
           this.server = this.device.gatt;
         } else {
           this.log(`Connecting BLE: ${this.device.name || this.device.id}`);
-          this.server = await this.device.gatt.connect();
+          this.server = await this._enqueueGatt(() => this.device.gatt.connect());
         }
 
         const { tx, rx, serviceUuid } = await this._discoverUart(this.server);
@@ -208,7 +237,7 @@ export class ObdEngine {
         this.txChar = tx;
         this.rxChar = rx;
         if (this.rxChar?.startNotifications) {
-          await this.rxChar.startNotifications();
+          await this._enqueueGatt(() => this.rxChar.startNotifications());
           this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
           this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
         }
@@ -216,6 +245,10 @@ export class ObdEngine {
         this.connected = true;
         this.reconnectAttempt = 0;
         this.rawLogCount = 0;
+        this._gattBusyStreak = 0;
+        this._consecutiveGattErrs = 0;
+        this._writeMode = "auto";
+        this._pollIntervalMs = 340;
         this.rxBuffer = "";
         this.queue = [];
         this.busy = false;
@@ -292,14 +325,14 @@ export class ObdEngine {
     this._resolvePrompt();
     this.log("BLE disconnected — reconnecting when discoverable.");
     this.emitState();
-    if (!this.manualDisconnect) this._scheduleReconnect();
+    if (!this.manualDisconnect && !this._recoveringGatt) this._scheduleReconnect();
   };
 
   _scheduleReconnect() {
     clearTimeout(this.reconnectTimer);
     const delay = Math.min(10000, 1200 * Math.pow(1.45, this.reconnectAttempt++));
     this.reconnectTimer = setTimeout(async () => {
-      if (this.connected || this.connecting || this.manualDisconnect) return;
+      if (this.connected || this.connecting || this.manualDisconnect || this._recoveringGatt) return;
       const reconnected = await this.tryPermittedReconnect();
       if (!reconnected && this.device) this.connectBle(true);
     }, delay);
@@ -307,7 +340,7 @@ export class ObdEngine {
 
   _onNotify = (ev) => {
     const chunk = new TextDecoder().decode(ev.target.value);
-    if (this.rawLogCount < 16) {
+    if (this.rawLogCount < 24) {
       this.rawLogCount++;
       this.log(`RX: ${JSON.stringify(chunk)}`);
     }
@@ -344,25 +377,29 @@ export class ObdEngine {
     if (norm === "04" && this.capabilities.mode04 === "unsupported") return;
     if (norm === "06" && this.capabilities.mode06 === "unsupported") return;
     if (norm === "07" && this.capabilities.mode07 === "unsupported") return;
+    if (this.queue.length >= 12) return;
     if (!this.queue.includes(norm)) this.queue.push(norm);
     this.emitQueue();
     this._drainQueue();
   }
 
   async _drainQueue() {
-    if (this.busy || !this.connected || !this.txChar || !this.queue.length) return;
+    if (this.busy || !this.connected || !this.txChar || !this.queue.length || this._recoveringGatt) return;
     this.busy = true;
     const drainGuard = setTimeout(() => {
       this.busy = false;
       this._resolvePrompt();
-      if (this.connected && this.queue.length) this._drainQueue();
-    }, 6000);
+      if (this.connected && !this._recoveringGatt && this.queue.length) this._drainQueue();
+    }, 8500);
 
     try {
-      while (this.connected && this.queue.length) {
+      while (this.connected && !this._recoveringGatt && this.queue.length) {
         const cmd = this.queue.shift();
         this.emitQueue();
         await this._writeCmd(cmd);
+        if (this.connected && this.queue.length) {
+          await sleep(this._gattBusyStreak > 0 ? 190 : 50);
+        }
       }
     } finally {
       clearTimeout(drainGuard);
@@ -371,34 +408,149 @@ export class ObdEngine {
     }
   }
 
+  async _invokeCharWrite(payload, mode) {
+    const props = this.txChar.properties || {};
+    if (mode === "noResp" && typeof this.txChar.writeValueWithoutResponse === "function") {
+      return this.txChar.writeValueWithoutResponse(payload);
+    }
+    if (mode === "withResp") {
+      if (typeof this.txChar.writeValueWithResponse === "function") {
+        return this.txChar.writeValueWithResponse(payload);
+      }
+      if (typeof this.txChar.writeValue === "function") {
+        return this.txChar.writeValue(payload);
+      }
+    }
+    if (props.writeWithoutResponse && typeof this.txChar.writeValueWithoutResponse === "function") {
+      return this.txChar.writeValueWithoutResponse(payload);
+    }
+    if (typeof this.txChar.writeValueWithResponse === "function") {
+      return this.txChar.writeValueWithResponse(payload);
+    }
+    return this.txChar.writeValue(payload);
+  }
+
+  async _writeRawGatt(payload) {
+    const props = this.txChar.properties || {};
+    const modes =
+      this._writeMode === "withResp"
+        ? ["withResp", "noResp"]
+        : this._writeMode === "noResp"
+          ? ["noResp", "withResp"]
+          : props.writeWithoutResponse
+            ? ["noResp", "withResp"]
+            : ["withResp"];
+
+    let lastErr = null;
+    for (const mode of modes) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await this._invokeCharWrite(payload, mode);
+          this._consecutiveGattErrs = 0;
+          this._gattBusyStreak = 0;
+          if (this._writeMode === "auto" && mode === "withResp" && props.writeWithoutResponse) {
+            this._writeMode = "withResp";
+          }
+          return true;
+        } catch (err) {
+          lastErr = err;
+          const msg = String(err?.message || err);
+          if (/already in progress|gatt operation/i.test(msg)) {
+            this._consecutiveGattErrs++;
+            this._gattBusyStreak++;
+            await sleep(180 * (attempt + 1));
+            continue;
+          }
+          break;
+        }
+      }
+      if (mode === "noResp" && props.writeWithoutResponse && props.write) {
+        this._writeMode = "withResp";
+      }
+    }
+    throw lastErr || new Error("GATT write failed.");
+  }
+
+  async _recoverGattStall() {
+    if (this._recoveringGatt || !this.device || this.manualDisconnect) return;
+    this._recoveringGatt = true;
+    this._pollPausedUntil = performance.now() + 2600;
+    this.queue = [];
+    this.busy = false;
+    this._resolvePrompt();
+    this.emitQueue();
+    this.log("GATT stalled — cycling link & switching write mode.");
+
+    try {
+      if (this.rxChar?.removeEventListener) {
+        this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
+      }
+      if (this.device.gatt?.connected) {
+        try { this.device.gatt.disconnect(); } catch {}
+      }
+      await sleep(550);
+
+      this.server = await this._enqueueGatt(() => this.device.gatt.connect());
+      const { tx, rx, serviceUuid } = await this._discoverUart(this.server);
+      if (!tx) throw new Error("No writable BLE UART characteristic found.");
+      this.txChar = tx;
+      this.rxChar = rx;
+      this._writeMode = this._writeMode === "withResp" ? "noResp" : "withResp";
+
+      if (this.rxChar?.startNotifications) {
+        await this._enqueueGatt(() => this.rxChar.startNotifications());
+        this.rxChar.removeEventListener("characteristicvaluechanged", this._onNotify);
+        this.rxChar.addEventListener("characteristicvaluechanged", this._onNotify);
+      }
+
+      this.connected = true;
+      this.rxBuffer = "";
+      this._consecutiveGattErrs = 0;
+      this._gattBusyStreak = 0;
+      this.log(`GATT recovered (${this._writeMode}) via ${serviceUuid}`);
+      this.emitState();
+      await this._initElm327();
+    } catch (err) {
+      this.connected = false;
+      this.emitState();
+      this.log(`GATT recovery err: ${err?.message || err}`);
+      this._scheduleReconnect();
+    } finally {
+      this._recoveringGatt = false;
+    }
+  }
+
   async _writeCmd(cmd) {
+    if (!this.connected || !this.txChar || this._recoveringGatt) return;
     this.lastCmd = cmd;
     const payload = new TextEncoder().encode(`${cmd}\r`);
     this.lastCmdSentAt = performance.now();
-    let wrote = false;
 
     try {
-      if (this.txChar.properties.writeWithoutResponse && typeof this.txChar.writeValueWithoutResponse === "function") {
-        await this.txChar.writeValueWithoutResponse(payload);
-        wrote = true;
-      }
-    } catch {}
-
-    if (!wrote) {
-      try {
-        if (typeof this.txChar.writeValueWithResponse === "function") {
-          await this.txChar.writeValueWithResponse(payload);
-        } else {
-          await this.txChar.writeValue(payload);
-        }
-        wrote = true;
-      } catch (err) {
+      await this._enqueueGatt(() => this._writeRawGatt(payload));
+    } catch (err) {
+      this._gattBusyStreak++;
+      this._pollIntervalMs = Math.min(1100, this._pollIntervalMs + 200);
+      this._restartPollingIfNeeded();
+      const now = Date.now();
+      if (now - this._lastTxFailLogAt > 2500) {
+        this._lastTxFailLogAt = now;
         this.log(`TX fail (${cmd}): ${err?.message || err}`);
-        return;
       }
+      if (this._consecutiveGattErrs >= 6) {
+        this._recoverGattStall();
+      } else {
+        await sleep(260);
+      }
+      return;
     }
 
-    const waitMs = cmd === "ATZ" ? 1800 : 850;
+    if (this._pollIntervalMs > 340) {
+      this._pollIntervalMs = Math.max(340, this._pollIntervalMs - 80);
+      this._restartPollingIfNeeded();
+    }
+
+    const waitMs = cmd === "ATZ" ? 1900 : 750;
     await new Promise((resolve) => {
       const t = setTimeout(() => {
         if (this.promptWaiter === done) this.promptWaiter = null;
@@ -410,7 +562,7 @@ export class ObdEngine {
   }
 
   async _initElm327() {
-    for (const cmd of ["ATZ", "ATE0", "ATL0", "ATS0", "ATSP0", "ATRV", "0100", "0120", "0140", "010C", "010D", "0105", "03", "07"]) {
+    for (const cmd of ["ATZ", "ATE0", "ATL0", "ATS0", "ATSP0", "ATRV", "0100", "010C", "010D", "0105"]) {
       if (!this.queue.includes(cmd)) this.queue.push(cmd);
     }
     this.emitQueue();
@@ -437,11 +589,16 @@ export class ObdEngine {
     this._stopPolling();
     let i = 0;
     this.pollTimer = setInterval(() => {
-      if (!this.connected || this.queue.length > 4) return;
+      if (!this.connected || this._recoveringGatt || performance.now() < this._pollPausedUntil) return;
+      if (this.busy || this.queue.length > 2) return;
       const activeSpecs = PID_SPECS.filter((s) => this.capabilities.pids[s.key] !== "unsupported");
       if (!activeSpecs.length) return;
       this.enqueue(activeSpecs[i++ % activeSpecs.length].pid);
-    }, 220);
+    }, this._pollIntervalMs);
+  }
+
+  _restartPollingIfNeeded() {
+    if (this.pollTimer && this.connected) this._startPolling();
   }
 
   _stopPolling() {
