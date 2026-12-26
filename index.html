@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#080c14" />
   <link rel="manifest" href="./manifest.json" />
-  <title>BK2 HUD — v87</title>
+  <title>BK2 380GT HUD — v87</title>
   <style>
     :root {
-      --bg: #080c14;
-      --panel: #0f1726;
-      --panel-2: #152034;
+      --bg: #070b12;
+      --panel: rgba(13, 20, 34, 0.92);
+      --panel-2: rgba(21, 32, 52, 0.92);
       --border: #243654;
       --text: #eef4ff;
       --muted: #8fa3c4;
@@ -31,15 +31,17 @@
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       overflow: hidden;
     }
-    .hud {
+    .hud-layout {
       display: grid;
-      grid-template-rows: 52px 1fr 76px;
+      grid-template-columns: 280px minmax(0, 1fr) 300px;
+      grid-template-rows: 52px minmax(0, 1fr);
+      gap: 8px;
       height: 100dvh;
       width: 100vw;
-      gap: 8px;
       padding: 8px;
     }
     .topbar {
+      grid-column: 1 / -1;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -48,11 +50,12 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 0 12px;
+      min-width: 0;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; min-width: 0; }
     .pill {
-      font-size: 12px;
-      padding: 4px 10px;
+      font-size: 11px;
+      padding: 4px 9px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--panel-2);
@@ -68,76 +71,107 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 7px 11px;
+      padding: 6px 10px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
     button.primary { background: linear-gradient(135deg, var(--accent-2), var(--accent)); border: none; color: #05101d; }
-    .main {
-      display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 8px;
+    button.active { border-color: var(--accent); color: var(--accent); }
+
+    .rail-left, .rail-right, .map-stage {
+      min-width: 0;
       min-height: 0;
+      overflow: hidden;
+      border-radius: 14px;
+    }
+    .rail-left {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      gap: 8px;
+    }
+    .rail-right {
+      display: grid;
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: 8px;
     }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 12px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       min-height: 0;
     }
-    .tach-wrap {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .rpm-val { font-size: clamp(44px, 8vw, 84px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-    .rpm-sub { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
-    canvas { width: 100%; height: 140px; border-radius: 10px; background: #090f1b; border: 1px solid rgba(56,189,248,0.16); }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      height: 100%;
-    }
-    .metric {
-      background: var(--panel-2);
+    .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .rpm-val { font-size: 42px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .val { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .unit { font-size: 12px; color: var(--muted); margin-left: 4px; }
+    canvas { width: 100%; height: 64px; border-radius: 8px; background: #090f1b; border: 1px solid rgba(56,189,248,0.16); }
+
+    .map-stage {
+      position: relative;
+      background: #0a101d;
       border: 1px solid var(--border);
-      border-radius: 12px;
+    }
+    .map-grid {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(to right, rgba(56,189,248,0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56,189,248,0.06) 1px, transparent 1px),
+        radial-gradient(circle at 50% 50%, rgba(37,99,235,0.16), transparent 65%);
+      background-size: 44px 44px, 44px 44px, 100% 100%;
+    }
+    .map-hud-top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
       padding: 10px;
+      pointer-events: none;
+    }
+    .map-hud-bottom {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      z-index: 2;
       display: flex;
-      flex-direction: column;
+      align-items: flex-end;
       justify-content: space-between;
+      pointer-events: none;
     }
-    .metric .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-    .metric .val { font-size: clamp(22px, 3.2vw, 34px); font-weight: 700; font-variant-numeric: tabular-nums; }
-    .metric .unit { font-size: 12px; color: var(--muted); margin-left: 4px; }
-    .bottom {
-      display: grid;
-      grid-template-columns: 1.2fr 1fr;
-      gap: 8px;
-    }
-    .np-card {
-      background: var(--panel);
+    .speed-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(8, 12, 20, 0.9);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 10px 14px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      overflow: hidden;
+      padding: 8px 12px;
     }
-    #np-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #np-artist { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #np-app { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .speed-limit {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      background: #fff;
+      color: #080c14;
+      border: 3px solid #ef4444;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+    }
+
     .drawer {
       position: fixed;
-      inset: 66px 8px 8px 8px;
+      top: 64px;
+      right: 12px;
+      width: min(560px, calc(100vw - 24px));
+      max-height: calc(100dvh - 76px);
       background: rgba(8, 12, 20, 0.97);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -145,22 +179,32 @@
       display: none;
       flex-direction: column;
       gap: 10px;
-      z-index: 20;
+      z-index: 40;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
     }
     .drawer.open { display: flex; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     input[type="text"] {
       flex: 1;
-      min-width: 220px;
+      min-width: 180px;
       background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+    .diag-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
       padding: 8px 10px;
-      font-size: 13px;
+      font-size: 12px;
+      color: var(--muted);
     }
     #event-log {
       flex: 1;
+      min-height: 180px;
       overflow: auto;
       background: #05080f;
       border: 1px solid var(--border);
@@ -176,94 +220,117 @@
   </style>
 </head>
 <body>
-  <div class="hud">
+  <div class="hud-layout">
     <header class="topbar">
       <div class="brand">
-        <span>BK2 HUD</span>
-        <span id="ble-pill" class="pill">BLE DISCONNECTED</span>
-        <span id="data-pill" class="pill warn">OBD WAITING</span>
+        <span>BK2 380GT</span>
+        <span id="data-pill" class="pill warn">OBD OFF</span>
+        <span id="q-pill" class="pill">Q: 0</span>
+        <span id="ble-pill" class="pill">BLE OFF</span>
       </div>
       <div class="actions">
-        <span id="q-pill" class="pill">Q: 0</span>
+        <span id="volts-pill" class="pill">--.-V</span>
         <span id="rtt-pill" class="pill">RTT: --</span>
         <button id="btn-connect" class="primary" type="button">Connect BLE</button>
-        <button id="btn-torque" type="button">Torque</button>
-        <button id="btn-drawer" type="button">Log &amp; Settings</button>
+        <button id="btn-drawer" type="button">Log &amp; Diag</button>
       </div>
     </header>
 
-    <main class="main">
+    <aside class="rail-left">
       <section id="tach-card" class="card">
-        <div class="tach-wrap">
-          <div>
-            <div class="rpm-sub">Engine Speed</div>
-            <div id="val-rpm" class="rpm-val">---</div>
-          </div>
-          <div style="text-align:right;">
-            <div class="rpm-sub">Gear / Verified</div>
-            <div id="val-gear" style="font-size:28px;font-weight:700;">-- <span id="val-ver" style="font-size:13px;color:var(--muted);">0</span></div>
-          </div>
+        <div class="label">Engine RPM · EMA + 100-PT</div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;">
+          <span id="val-rpm" class="rpm-val">0</span>
+          <span id="val-gear" style="font-size:18px;font-weight:700;color:var(--accent);">--</span>
         </div>
-        <canvas id="rpm-canvas" width="800" height="220"></canvas>
-        <div class="row" style="justify-content:space-between;color:var(--muted);font-size:12px;">
-          <span id="elm-status">ELM: --</span>
-          <span id="ble-meta">TX/RX/AUX: --</span>
-        </div>
+        <canvas id="rpm-canvas" width="520" height="120"></canvas>
       </section>
 
       <section class="card">
-        <div class="grid">
-          <div class="metric"><span class="label">Speed</span><div><span id="val-mph" class="val">---</span><span class="unit">MPH</span></div></div>
-          <div class="metric"><span class="label">Battery</span><div><span id="val-volts" class="val">---</span><span class="unit">V</span></div></div>
-          <div class="metric"><span class="label">Coolant</span><div><span id="val-coolant" class="val">---</span><span class="unit">°F</span></div></div>
-          <div class="metric"><span class="label">Throttle</span><div><span id="val-tps" class="val">---</span><span class="unit">%</span></div></div>
-          <div class="metric"><span class="label">MAP</span><div><span id="val-map" class="val">---</span><span class="unit">kPa</span></div></div>
-          <div class="metric"><span class="label">Engine Load</span><div><span id="val-load" class="val">---</span><span class="unit">%</span></div></div>
-          <div class="metric"><span class="label">IAT</span><div><span id="val-iat" class="val">---</span><span class="unit">°F</span></div></div>
-          <div class="metric"><span class="label">Rail / Timing</span><div><span id="val-rail" class="val">---</span><span class="unit">PSI</span></div></div>
-        </div>
+        <div class="label">Throttle Position</div>
+        <div><span id="val-tps" class="val">0</span><span class="unit">%</span></div>
       </section>
+
+      <section class="card">
+        <div class="label">Navigation</div>
+        <div style="font-size:18px;font-weight:700;">STANDBY</div>
+        <div id="ble-meta" style="font-size:11px;color:var(--muted);">TX/RX/AUX: --</div>
+      </section>
+
+      <section class="card">
+        <div id="np-app" class="label">Media Bridge</div>
+        <div id="np-title" style="font-weight:700;font-size:14px;">No Track Playing</div>
+        <div id="np-artist" style="font-size:11px;color:var(--muted);">TAP FOR YT MUSIC / SPOTIFY</div>
+      </section>
+    </aside>
+
+    <main class="map-stage">
+      <div class="map-grid"></div>
+      <div class="map-hud-top">
+        <span class="pill">3D · <span id="map-rtt">0ms</span></span>
+        <span id="elm-status" class="pill">ELM: --</span>
+      </div>
+      <div class="map-hud-bottom">
+        <div class="speed-badge">
+          <div><span id="val-mph" class="val">0</span><span class="unit">MPH</span></div>
+          <div class="speed-limit">65</div>
+        </div>
+        <span id="liveness-status" class="pill">Watchdog: Idle</span>
+      </div>
     </main>
 
-    <footer class="bottom">
-      <div class="np-card">
-        <div id="np-app">Media Bridge</div>
-        <div id="np-title">No Track Playing</div>
-        <div id="np-artist">Waiting for relay, BroadcastChannel, storage, or hook</div>
-      </div>
-      <div class="np-card">
-        <div class="rpm-sub">Watchdog &amp; Liveness</div>
-        <div id="liveness-status" style="font-size:13px;font-weight:600;">Idle</div>
-        <div id="dtc-status" style="font-size:12px;color:var(--muted);">DTCs: none</div>
-      </div>
-    </footer>
+    <aside class="rail-right">
+      <section class="card">
+        <div class="label">Timing / Fuel Rail</div>
+        <div><span id="val-rail" class="val">--</span><span class="unit">PSI</span></div>
+        <div id="dtc-status" style="font-size:11px;color:var(--muted);">DTCs: none</div>
+      </section>
+      <section class="card">
+        <div class="label">Coolant / Engine Load</div>
+        <div><span id="val-coolant" class="val">--</span><span class="unit">°F</span> · <span id="val-load">0</span>%</div>
+      </section>
+      <section class="card">
+        <div class="label">MAP / Verified</div>
+        <div><span id="val-map" class="val">--</span><span class="unit">kPa</span> · V:<span id="val-ver">0</span></div>
+      </section>
+      <section class="card">
+        <div class="label">IAT / Ambient</div>
+        <div><span id="val-iat" class="val">--</span><span class="unit">°F</span> · <span id="val-amb">--</span>°F</div>
+      </section>
+    </aside>
   </div>
 
   <aside id="drawer" class="drawer">
     <div class="row" style="justify-content:space-between;">
-      <strong>Watchdog, Relay &amp; Event Log (v87-ad20-fs)</strong>
-      <div class="row">
-        <button id="btn-probe" type="button">Probe ATRV/010C</button>
-        <button id="btn-can6" type="button">Force CAN 500k</button>
-        <button id="btn-recover" type="button">Cycle GATT</button>
-        <button id="btn-clear-log" type="button">Clear Log</button>
-        <button id="btn-close-drawer" type="button">Close</button>
-      </div>
+      <strong>ELM327 Diagnostics &amp; Event Log (v87-ad20-fs3)</strong>
+      <button id="btn-close-drawer" type="button">Close</button>
+    </div>
+    <div class="row">
+      <button id="btn-tab-dtc" class="active" type="button">DTCs</button>
+      <button id="btn-tab-mode06" type="button">Mode 06</button>
+      <button id="btn-tab-service" type="button">Service</button>
+      <button id="btn-tab-queue" type="button">Queue</button>
+    </div>
+    <div id="diag-detail" class="diag-box">FIFO '&gt;'-gated queue · Single-PID fallback + AD20 NUS 0002/0003/0004.</div>
+    <div class="row">
+      <button id="btn-probe" type="button">Probe ATRV/010C</button>
+      <button id="btn-can6" type="button">Force CAN 500k</button>
+      <button id="btn-recover" type="button">Cycle GATT</button>
+      <button id="btn-clear-log" type="button">Clear Log</button>
     </div>
     <div class="row">
       <input id="np-relay" type="text" placeholder="Now Playing relay URL(s), comma-separated" />
-      <button id="btn-save-relay" type="button">Save Relay</button>
-      <button id="btn-sweep-toggle" type="button">Loopback Sweep: OFF</button>
+      <button id="btn-save-relay" type="button">Save</button>
       <button id="btn-test-np" type="button">Test NP</button>
     </div>
     <div id="event-log"></div>
   </aside>
 
   <script type="module">
-    import { ObdEngine } from "./obd-engine.js?v=87-ad20-fs";
-    import { HudLivenessMonitor } from "./hud-liveness.js?v=87-ad20-fs";
-    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87-ad20-fs";
-    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87-ad20-fs";
+    import { ObdEngine } from "./obd-engine.js?v=87-ad20-fs3";
+    import { HudLivenessMonitor } from "./hud-liveness.js?v=87-ad20-fs3";
+    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87-ad20-fs3";
+    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87-ad20-fs3";
 
     const $ = (id) => document.getElementById(id);
     const logEl = $("event-log");
@@ -282,100 +349,73 @@
 
     relayInput.value = localStorage.getItem("bk2_np_relay") || "";
 
-    function updateSweepLabel() {
-      const on = localStorage.getItem("bk2_np_sweep") === "1";
-      $("btn-sweep-toggle").textContent = `Loopback Sweep: ${on ? "ON" : "OFF"}`;
-    }
-    updateSweepLabel();
-
-    let lastFrameAt = 0;
-    let lastPidFrameAt = 0;
-
     function drawHistory(history) {
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(143,163,196,0.14)";
-      ctx.lineWidth = 1;
-      for (let y = 40; y < h; y += 45) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
       if (!history || history.count < 2) return;
       ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       history.forEachOrdered((val, i, n) => {
-        const x = (i / Math.max(1, n - 1)) * (w - 16) + 8;
+        const x = (i / Math.max(1, n - 1)) * (w - 12) + 6;
         const norm = Math.max(0, Math.min(1, val / 8000));
-        const y = h - 14 - norm * (h - 28);
+        const y = h - 10 - norm * (h - 20);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.stroke();
     }
 
-    function fmtNum(v, digits = 0) {
-      return typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "---";
-    }
-
-    function shortUuid(uuid) {
-      return uuid ? uuid.slice(0, 8) : "none";
-    }
+    const fmt = (v, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v.toFixed(d) : "--");
+    const shortUuid = (u) => (u ? u.slice(0, 8) : "none");
 
     const obd = new ObdEngine({
       onLog: appendLog,
       onQueueChange: (len) => { $("q-pill").textContent = `Q: ${len}`; },
       onDtcs: (codes) => {
-        $("dtc-status").textContent = codes.length
-          ? `DTCs: ${codes.map((c) => c.code).join(", ")}`
-          : "DTCs: none";
+        $("dtc-status").textContent = codes.length ? `DTCs: ${codes.map((c) => c.code).join(", ")}` : "DTCs: none";
       },
       onCapabilities: (caps) => {
         $("elm-status").textContent = `ELM: ${caps.elmReady ? "READY" : "INIT"}`;
       },
       onStateChange: () => {
         const pill = $("ble-pill");
-        if (obd.connecting) {
-          pill.textContent = "BLE CONNECTING";
-          pill.className = "pill warn";
-        } else if (obd.connected) {
-          pill.textContent = `BLE READY (${obd._writeMode})`;
-          pill.className = "pill ok";
-        } else {
-          pill.textContent = "BLE DISCONNECTED";
-          pill.className = "pill bad";
-        }
+        if (obd.connecting) { pill.textContent = "BLE SCAN"; pill.className = "pill warn"; }
+        else if (obd.connected) { pill.textContent = `BLE (${obd._writeMode})`; pill.className = "pill ok"; }
+        else { pill.textContent = "BLE OFF"; pill.className = "pill bad"; }
         $("ble-meta").textContent = obd.txChar
           ? `TX ${shortUuid(obd.txChar.uuid)} / RX ${shortUuid(obd.rxChar?.uuid)} / AUX ${shortUuid(obd.auxChar?.uuid)}`
           : "TX/RX/AUX: --";
       },
       onFrame: (frame) => {
-        lastFrameAt = performance.now();
-        if (frame.ecuLive) lastPidFrameAt = lastFrameAt;
-
-        const dataPill = $("data-pill");
+        const pill = $("data-pill");
         if (frame.ecuLive && frame.verifiedCount > 0) {
-          dataPill.textContent = `OBD LIVE (${frame.decodedPidFrames || 0})`;
-          dataPill.className = "pill ok";
+          pill.textContent = `OBD LIVE (${frame.decodedPidFrames || 0})`;
+          pill.className = "pill ok";
         } else if (frame.ecuLive) {
-          dataPill.textContent = "OBD FIRST-FRAME";
-          dataPill.className = "pill warn";
+          pill.textContent = "OBD FIRST-FRAME";
+          pill.className = "pill warn";
         } else {
-          dataPill.textContent = "OBD LINK ONLY";
-          dataPill.className = "pill warn";
+          pill.textContent = "OBD LINK ONLY";
+          pill.className = "pill warn";
         }
 
-        $("val-rpm").textContent = fmtNum(frame.rpm, 0);
-        $("val-mph").textContent = fmtNum(frame.mph, 0);
-        $("val-volts").textContent = fmtNum(frame.volts, 1);
-        $("val-coolant").textContent = fmtNum(frame.coolantF, 0);
-        $("val-tps").textContent = fmtNum(frame.tps, 0);
-        $("val-map").textContent = fmtNum(frame.mapKpa, 0);
-        $("val-load").textContent = fmtNum(frame.load, 0);
-        $("val-iat").textContent = fmtNum(frame.iatF, 0);
-        $("val-rail").textContent = frame.rail ? fmtNum(frame.rail, 0) : fmtNum(frame.timing, 1);
-        $("val-gear").innerHTML = `${frame.gear || "--"} <span id="val-ver" style="font-size:13px;color:var(--muted);">${frame.verifiedCount ?? 0}</span>`;
-        $("rtt-pill").textContent = `RTT: ${frame.rttMs != null ? `${frame.rttMs}ms` : "--"}`;
+        $("val-rpm").textContent = fmt(frame.rpm, 0);
+        $("val-mph").textContent = fmt(frame.mph, 0);
+        $("val-tps").textContent = fmt(frame.tps, 0);
+        $("val-coolant").textContent = fmt(frame.coolantF, 0);
+        $("val-load").textContent = fmt(frame.load, 0);
+        $("val-map").textContent = fmt(frame.mapKpa, 0);
+        $("val-iat").textContent = fmt(frame.iatF, 0);
+        $("val-amb").textContent = fmt(frame.ambientF, 0);
+        $("val-rail").textContent = frame.rail ? fmt(frame.rail, 0) : fmt(frame.timing, 1);
+        $("val-gear").textContent = frame.gear || "--";
+        $("val-ver").textContent = String(frame.verifiedCount ?? 0);
+        $("volts-pill").textContent = frame.volts ? `${fmt(frame.volts, 1)}V` : "--.-V";
+        const rtt = frame.rttMs != null ? `${frame.rttMs}ms` : "--";
+        $("rtt-pill").textContent = `RTT: ${rtt}`;
+        $("map-rtt").textContent = rtt;
         $("tach-card").classList.toggle("alert", Boolean(frame.coolantAlert));
         drawHistory(frame.history);
       }
@@ -386,102 +426,45 @@
 
     const liveness = new HudLivenessMonitor(obd, {
       getReadoutSnapshot: () => ({
-        rpm: obd.state.rpm,
-        mph: obd.state.mph,
-        volts: obd.state.volts,
-        coolantF: obd.state.coolantF,
-        tps: obd.state.tps,
-        mapKpa: obd.state.mapKpa,
-        load: obd.state.load,
-        ecuLive: obd.state.ecuLive,
-        lastRxTs: obd.lastRxTs || 0
+        rpm: obd.state.rpm, mph: obd.state.mph, volts: obd.state.volts,
+        coolantF: obd.state.coolantF, tps: obd.state.tps, mapKpa: obd.state.mapKpa,
+        load: obd.state.load, ecuLive: obd.state.ecuLive, lastRxTs: obd.lastRxTs || 0
       }),
-      onDiag: (msg) => {
-        $("liveness-status").textContent = msg;
-        appendLog(msg);
-      }
+      onDiag: (msg) => { $("liveness-status").textContent = msg; appendLog(msg); }
     });
     liveness.start();
 
     const npBridge = createNowPlayingBridge({
-      titleEl: $("np-title"),
-      artistEl: $("np-artist"),
-      appEl: $("np-app"),
-      relayInput,
-      log: appendLog
+      titleEl: $("np-title"), artistEl: $("np-artist"), appEl: $("np-app"),
+      relayInput, log: appendLog
     });
     window.npBridge = npBridge;
 
-    setInterval(() => {
-      if (!obd.connected) {
-        $("data-pill").textContent = "OBD OFF";
-        $("data-pill").className = "pill";
-        return;
+    const setTab = (id, text) => {
+      for (const b of ["btn-tab-dtc", "btn-tab-mode06", "btn-tab-service", "btn-tab-queue"]) {
+        $(b).classList.toggle("active", b === id);
       }
-      const now = performance.now();
-      const rxAge = obd.lastRxTs ? Math.round((now - obd.lastRxTs) / 1000) : -1;
-      const pidAge = lastPidFrameAt ? Math.round((now - lastPidFrameAt) / 1000) : -1;
+      $("diag-detail").textContent = text;
+    };
+    $("btn-tab-dtc").addEventListener("click", () => { obd.enqueue("03"); setTab("btn-tab-dtc", $("dtc-status").textContent); });
+    $("btn-tab-mode06").addEventListener("click", () => { obd.enqueue("06"); setTab("btn-tab-mode06", "Mode 06 test query queued."); });
+    $("btn-tab-service").addEventListener("click", () => setTab("btn-tab-service", obd.maint.map((m) => `${m.name}: ${m.rem} mi`).join(" · ")));
+    $("btn-tab-queue").addEventListener("click", () => setTab("btn-tab-queue", `Queue=${obd.queue.length} · Mode=${obd._writeMode} · Decoded=${obd._decodedPidFrames}`));
 
-      if (rxAge >= 6) {
-        $("data-pill").textContent = `RX STALE (${rxAge}s)`;
-        $("data-pill").className = "pill bad";
-      } else if (!obd.state.ecuLive) {
-        $("data-pill").textContent = "OBD LINK ONLY";
-        $("data-pill").className = "pill warn";
-      } else if (pidAge >= 6) {
-        $("data-pill").textContent = `PID STALE (${pidAge}s)`;
-        $("data-pill").className = "pill warn";
-      }
-    }, 1000);
-
-    $("btn-connect").addEventListener("click", () => {
-      if (obd.connected) obd.disconnectBle();
-      else obd.connectBle(false);
-    });
-    $("btn-torque").addEventListener("click", () => obd.startTorqueBridge());
+    $("btn-connect").addEventListener("click", () => (obd.connected ? obd.disconnectBle() : obd.connectBle(false)));
     $("btn-drawer").addEventListener("click", () => $("drawer").classList.toggle("open"));
     $("btn-close-drawer").addEventListener("click", () => $("drawer").classList.remove("open"));
     $("btn-clear-log").addEventListener("click", () => { logLines.length = 0; logEl.textContent = ""; });
-    $("btn-probe").addEventListener("click", () => {
-      if (!obd.connected) {
-        appendLog("Probe skipped: BLE not connected.");
-        return;
-      }
-      for (const cmd of ["ATZ", "ATRV", "010C", "010D"]) obd.enqueue(cmd);
-    });
-    $("btn-can6").addEventListener("click", () => {
-      if (!obd.connected) {
-        appendLog("CAN 500k skipped: BLE not connected.");
-        return;
-      }
-      for (const cmd of ["ATE0", "ATL0", "ATS0", "ATSP6", "ATSH7DF", "010C", "010D"]) obd.enqueue(cmd);
-    });
+    $("btn-probe").addEventListener("click", () => { for (const c of ["ATZ", "ATRV", "010C", "010D"]) obd.enqueue(c); });
+    $("btn-can6").addEventListener("click", () => { for (const c of ["ATE0", "ATL0", "ATS0", "ATSP6", "ATSH7DF", "010C", "010D"]) obd.enqueue(c); });
     $("btn-recover").addEventListener("click", () => obd._recoverGattStall?.());
-    $("btn-save-relay").addEventListener("click", () => {
-      localStorage.setItem("bk2_np_relay", relayInput.value.trim());
-      npBridge.poll();
-      appendLog("Saved Now Playing relay URL(s).");
-    });
-    $("btn-sweep-toggle").addEventListener("click", () => {
-      const next = localStorage.getItem("bk2_np_sweep") === "1" ? "0" : "1";
-      localStorage.setItem("bk2_np_sweep", next);
-      updateSweepLabel();
-      npBridge.poll();
-    });
-    $("btn-test-np").addEventListener("click", () => {
-      publishNowPlaying({ title: "Test Track", artist: "BK2 Bridge", app: "YT Music", playing: true });
-    });
+    $("btn-save-relay").addEventListener("click", () => { localStorage.setItem("bk2_np_relay", relayInput.value.trim()); npBridge.poll(); });
+    $("btn-test-np").addEventListener("click", () => publishNowPlaying({ title: "Test Track", artist: "BK2 Bridge", app: "YT Music", playing: true }));
 
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    }
-
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
     obd.tryPermittedReconnect?.();
 
-    window.addEventListener("beforeunload", () => {
-      liveness.stop();
-      npBridge.destroy();
-    });
+    window.addEventListener("beforeunload", () => { liveness.stop(); npBridge.destroy(); });
   </script>
 </body>
 </html>
