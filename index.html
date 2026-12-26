@@ -207,7 +207,7 @@
         <canvas id="rpm-canvas" width="800" height="220"></canvas>
         <div class="row" style="justify-content:space-between;color:var(--muted);font-size:12px;">
           <span id="elm-status">ELM: --</span>
-          <span id="ble-meta">TX/RX: --</span>
+          <span id="ble-meta">TX/RX/AUX: --</span>
         </div>
       </section>
 
@@ -316,6 +316,10 @@
       return typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "---";
     }
 
+    function shortUuid(uuid) {
+      return uuid ? uuid.slice(0, 8) : "none";
+    }
+
     const obd = new ObdEngine({
       onLog: appendLog,
       onQueueChange: (len) => { $("q-pill").textContent = `Q: ${len}`; },
@@ -340,8 +344,8 @@
           pill.className = "pill bad";
         }
         $("ble-meta").textContent = obd.txChar
-          ? `TX ${obd.txChar.uuid.slice(0, 8)} / RX ${(obd.rxChar?.uuid || "none").slice(0, 8)}`
-          : "TX/RX: --";
+          ? `TX ${shortUuid(obd.txChar.uuid)} / RX ${shortUuid(obd.rxChar?.uuid)} / AUX ${shortUuid(obd.auxChar?.uuid)}`
+          : "TX/RX/AUX: --";
       },
       onFrame: (frame) => {
         lastFrameAt = performance.now();
@@ -376,7 +380,8 @@
         coolantF: obd.state.coolantF,
         tps: obd.state.tps,
         mapKpa: obd.state.mapKpa,
-        load: obd.state.load
+        load: obd.state.load,
+        lastRxTs: obd.lastRxTs || 0
       }),
       onDiag: (msg) => {
         $("liveness-status").textContent = msg;
@@ -394,17 +399,21 @@
     });
     window.npBridge = npBridge;
 
-    // Watchdog staleness indicator (does not blank first-frame data)
+    // Watchdog staleness indicator (tracks either RX[0003] or AUX[0004] via obd.lastRxTs)
     setInterval(() => {
       if (!obd.connected) {
         $("data-pill").textContent = "OBD OFF";
         $("data-pill").className = "pill";
         return;
       }
-      if (!lastFrameAt) return;
-      const age = Math.round((performance.now() - lastFrameAt) / 1000);
-      if (age >= 5) {
-        $("data-pill").textContent = `OBD STALE (${age}s)`;
+      const latestTs = Math.max(lastFrameAt || 0, obd.lastRxTs || 0);
+      if (!latestTs) return;
+      const age = Math.round((performance.now() - latestTs) / 1000);
+      if (age >= 5 && !lastFrameAt) {
+        $("data-pill").textContent = `RX NO-FRAME (${age}s)`;
+        $("data-pill").className = "pill warn";
+      } else if (lastFrameAt && Math.round((performance.now() - lastFrameAt) / 1000) >= 5) {
+        $("data-pill").textContent = `OBD STALE (${Math.round((performance.now() - lastFrameAt) / 1000)}s)`;
         $("data-pill").className = "pill warn";
       }
     }, 1000);
@@ -418,7 +427,13 @@
     $("btn-drawer").addEventListener("click", () => $("drawer").classList.toggle("open"));
     $("btn-close-drawer").addEventListener("click", () => $("drawer").classList.remove("open"));
     $("btn-clear-log").addEventListener("click", () => { logLines.length = 0; logEl.textContent = ""; });
-    $("btn-probe").addEventListener("click", () => { obd.enqueue("ATRV"); obd.enqueue("010C"); });
+    $("btn-probe").addEventListener("click", () => {
+      if (!obd.connected) {
+        appendLog("Probe skipped: BLE not connected.");
+        return;
+      }
+      for (const cmd of ["ATZ", "ATRV", "010C"]) obd.enqueue(cmd);
+    });
     $("btn-recover").addEventListener("click", () => obd._recoverGattStall?.());
     $("btn-save-relay").addEventListener("click", () => {
       localStorage.setItem("bk2_np_relay", relayInput.value.trim());
