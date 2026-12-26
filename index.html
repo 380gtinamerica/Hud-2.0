@@ -1,584 +1,443 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#03050a" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="manifest" href="./manifest.json?v=87" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
-  <title>BK2 Genesis Coupe 380GT HUD · v87</title>
-  <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet" />
-  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <link rel="stylesheet" href="./hud.css?v=87" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#080c14" />
+  <title>BK2 HUD — v87</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --panel: #0f1726;
+      --panel-2: #152034;
+      --border: #243654;
+      --text: #eef4ff;
+      --muted: #8fa3c4;
+      --accent: #38bdf8;
+      --accent-2: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .hud {
+      display: grid;
+      grid-template-rows: 52px 1fr 76px;
+      height: 100dvh;
+      width: 100vw;
+      gap: 8px;
+      padding: 8px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.ok { color: #86efac; border-color: rgba(34,197,94,0.45); }
+    .pill.warn { color: #fde68a; border-color: rgba(245,158,11,0.45); }
+    .pill.bad { color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+    .actions { display: flex; align-items: center; gap: 6px; }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: linear-gradient(135deg, var(--accent-2), var(--accent)); border: none; color: #05101d; }
+    .main {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 8px;
+      min-height: 0;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 0;
+    }
+    .tach-wrap {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .rpm-val { font-size: clamp(44px, 8vw, 84px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .rpm-sub { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
+    canvas { width: 100%; height: 140px; border-radius: 10px; background: #090f1b; border: 1px solid rgba(56,189,248,0.16); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      height: 100%;
+    }
+    .metric {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .metric .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .metric .val { font-size: clamp(22px, 3.2vw, 34px); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .metric .unit { font-size: 12px; color: var(--muted); margin-left: 4px; }
+    .bottom {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 8px;
+    }
+    .np-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #np-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #np-artist { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #np-app { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .drawer {
+      position: fixed;
+      inset: 66px 8px 8px 8px;
+      background: rgba(8, 12, 20, 0.97);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 20;
+    }
+    .drawer.open { display: flex; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    #event-log {
+      flex: 1;
+      overflow: auto;
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .alert { border-color: var(--bad) !important; box-shadow: 0 0 0 1px rgba(239,68,68,0.45); }
+  </style>
 </head>
 <body>
-  <div id="dim-veil" class="dim-veil"></div>
-  <div class="hud-shell">
+  <div class="hud">
     <header class="topbar">
       <div class="brand">
-        <span class="badge">BK2 380GT</span>
-        <div class="mode-strip" role="group" aria-label="Drive Mode">
-          <button class="mode-chip active" data-mode="cruise" type="button">CRUISE</button>
-          <button class="mode-chip" data-mode="canyon" type="button">CANYON</button>
-          <button class="mode-chip" data-mode="stealth" type="button">STEALTH</button>
-        </div>
-        <span id="obd-pill" class="pill lost">OBD LOST</span>
-        <span id="queue-pill" class="pill">Q:0</span>
+        <span>BK2 HUD</span>
+        <span id="ble-pill" class="pill">BLE DISCONNECTED</span>
+        <span id="data-pill" class="pill warn">OBD WAITING</span>
       </div>
-      <div style="display:flex; align-items:center; gap:8px;">
-        <div id="live-clock" class="clock">--:--:--</div>
-        <div id="top-batt" class="top-batt">---</div>
-      </div>
-      <div style="display:flex; gap:6px;">
-        <button id="btn-ble" class="btn btn-glove" type="button">BLE</button>
-        <button id="btn-stealth" class="btn btn-glove" type="button">DIM</button>
-        <button id="btn-settings" class="btn btn-glove" type="button" aria-label="Settings">⚙</button>
+      <div class="actions">
+        <span id="q-pill" class="pill">Q: 0</span>
+        <span id="rtt-pill" class="pill">RTT: --</span>
+        <button id="btn-connect" class="primary" type="button">Connect BLE</button>
+        <button id="btn-torque" type="button">Torque</button>
+        <button id="btn-drawer" type="button">Log &amp; Settings</button>
       </div>
     </header>
 
-    <main id="hud-grid" class="grid-3">
-      <section id="col-left" class="col-left">
-        <div id="rpm-card" class="card stale">
-          <div id="shift-bar" class="shift-bar" aria-hidden="true">
-            <i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i>
-            <i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i><i class="shift-seg"></i>
+    <main class="main">
+      <section id="tach-card" class="card">
+        <div class="tach-wrap">
+          <div>
+            <div class="rpm-sub">Engine Speed</div>
+            <div id="val-rpm" class="rpm-val">---</div>
           </div>
-          <div class="label">Engine RPM · EMA + 100-Pt</div>
-          <div><span id="rpm-val" class="val">---</span><span class="unit">RPM</span></div>
-          <div class="bar"><i id="rpm-bar"></i></div>
-          <canvas id="spark" width="320" height="30"></canvas>
-        </div>
-        <div id="tps-card" class="card stale">
-          <div class="label">Throttle Position</div>
-          <div><span id="tps-val" class="val">---</span><span class="unit">%</span></div>
-          <div class="bar"><i id="tps-bar"></i></div>
-        </div>
-        <div class="card">
-          <div class="label">Navigation</div>
-          <div class="nav-box">
-            <div id="nav-arrow" class="nav-arrow">↑</div>
-            <div style="min-width:0;">
-              <div id="nav-street" style="font-weight:900; font-size:0.84rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">STANDBY</div>
-              <div id="nav-dist" class="label">No Active Route</div>
-            </div>
-          </div>
-          <div class="lane-strip"><div class="lane-cell">L1</div><div class="lane-cell target">L2</div><div class="lane-cell">L3</div><div class="lane-cell">R1</div></div>
-          <div class="nav-meta">
-            <div id="mode-pill" class="nav-pill"><span>POLL</span><strong id="mode-val">NUS-1PID</strong></div>
-            <div id="card-wx-pill" class="nav-pill"><span>SURFACE</span><strong id="card-wx-val">DRY</strong></div>
+          <div style="text-align:right;">
+            <div class="rpm-sub">Gear / Verified</div>
+            <div id="val-gear" style="font-size:28px;font-weight:700;">-- <span id="val-ver" style="font-size:13px;color:var(--muted);">0</span></div>
           </div>
         </div>
-        <div id="media-card" class="media-card" role="button" tabindex="0">
-          <div class="media-flip">
-            <div class="media-face">
-              <div id="np-title" style="font-weight:800; font-size:0.84rem;">No Track Playing</div>
-              <div id="np-artist" class="label">Tap for YT Music / Spotify</div>
-            </div>
-            <div class="media-face media-face-back">
-              <div class="media-btns">
-                <button id="btn-yt" class="media-btn" type="button">YT Music</button>
-                <button id="btn-sp" class="media-btn" type="button">Spotify</button>
-                <button id="btn-np-back" class="media-btn" type="button">♪</button>
-              </div>
-            </div>
-          </div>
+        <canvas id="rpm-canvas" width="800" height="220"></canvas>
+        <div class="row" style="justify-content:space-between;color:var(--muted);font-size:12px;">
+          <span id="elm-status">ELM: --</span>
+          <span id="ble-meta">TX/RX: --</span>
         </div>
       </section>
 
-      <section id="map-wrap" class="map-wrap">
-        <div id="maplibre-host"></div>
-        <canvas id="map-2d-fallback"></canvas>
-        <div class="map-horizon-fade"></div>
-        <div class="hud-overlay-top">
-          <div id="map-status-pill" class="pill">3D · 62°</div>
-          <div class="hazard-stack">
-            <div id="hz-ice" class="hazard-badge ice">❄ BLACK ICE</div>
-            <div id="hz-curve" class="hazard-badge curve">⌁ CURVE</div>
-            <div id="hz-trap" class="hazard-badge trap">⚠ HAZARD</div>
-          </div>
-        </div>
-        <div id="police-arrow-blip" class="police-arrow-blip" hidden>
-          <span class="police-car">🚔</span>
-          <span id="police-arrow" class="police-arrow">↑</span>
-          <span id="police-dist" class="police-dist">0.4 mi</span>
-        </div>
-        <div id="warn-banner" class="warn-banner">HIGH COOLANT TEMP (225°F TRIP / 218°F CLEAR)</div>
-        <div class="map-rail">
-          <button id="btn-search" class="map-btn" type="button">SRCH</button>
-          <button id="btn-terrain" class="map-btn active" type="button">3D/2D</button>
-          <button id="btn-zoom-in" class="map-btn" type="button">Z+</button>
-          <button id="btn-zoom-out" class="map-btn" type="button">Z-</button>
-          <button id="btn-center" class="map-btn active" type="button">CTR</button>
-          <button id="btn-hazard" class="map-btn" type="button">FLAG</button>
-        </div>
-
-        <div id="search-sheet" class="search-sheet">
-          <div class="search-row">
-            <input id="search-input" type="text" placeholder="Search destination..." autocomplete="off" />
-            <button id="search-go" class="btn active" type="button">Go</button>
-            <button id="search-close" class="btn" type="button">✕</button>
-          </div>
-          <div id="route-bar" class="route-bar">
-            <span id="route-summary">No route</span>
-            <div style="display:flex; gap:6px;">
-              <button id="route-sim" class="btn active" type="button">Sim Drive</button>
-              <button id="route-clear" class="btn" type="button">Clear</button>
-            </div>
-          </div>
-          <div id="search-results" class="search-results"></div>
-        </div>
-
-        <div id="speed-overlay">
-          <div><span id="speed-val">---</span><span class="unit">MPH</span></div>
-          <div class="speed-limit">65</div>
-        </div>
-        <div id="map-eta-chip" class="map-eta-chip">ETA --:-- · -- mi</div>
-      </section>
-
-      <section id="col-right" class="col-right">
-        <div class="card stale">
-          <div class="label">Timing / Fuel Rail</div>
-          <div class="temp-pair">
-            <div class="temp-box"><div id="timing-val" class="t-val">---</div></div>
-            <div class="temp-box"><div id="rail-val" class="t-val">---</div></div>
-          </div>
-        </div>
-        <div class="card stale">
-          <div class="label">Coolant / Oil Temp</div>
-          <div class="temp-pair">
-            <div class="temp-box"><div id="coolant-val" class="t-val">---</div></div>
-            <div class="temp-box"><div id="oil-val" class="t-val">---</div></div>
-          </div>
-          <div id="oil-warmup" class="warmup-banner"><span id="coolant-state">NORMAL</span><span id="gear-tag">GEAR --</span></div>
-        </div>
-        <div class="card stale">
-          <div class="label">IAT / Ambient</div>
-          <div class="temp-pair">
-            <div class="temp-box"><div id="iat-val" class="t-val">---</div></div>
-            <div class="temp-box"><div id="ambient-val" class="t-val">---</div></div>
-          </div>
+      <section class="card">
+        <div class="grid">
+          <div class="metric"><span class="label">Speed</span><div><span id="val-mph" class="val">---</span><span class="unit">MPH</span></div></div>
+          <div class="metric"><span class="label">Battery</span><div><span id="val-volts" class="val">---</span><span class="unit">V</span></div></div>
+          <div class="metric"><span class="label">Coolant</span><div><span id="val-coolant" class="val">---</span><span class="unit">°F</span></div></div>
+          <div class="metric"><span class="label">Throttle</span><div><span id="val-tps" class="val">---</span><span class="unit">%</span></div></div>
+          <div class="metric"><span class="label">MAP</span><div><span id="val-map" class="val">---</span><span class="unit">kPa</span></div></div>
+          <div class="metric"><span class="label">Engine Load</span><div><span id="val-load" class="val">---</span><span class="unit">%</span></div></div>
+          <div class="metric"><span class="label">IAT</span><div><span id="val-iat" class="val">---</span><span class="unit">°F</span></div></div>
+          <div class="metric"><span class="label">Rail / Timing</span><div><span id="val-rail" class="val">---</span><span class="unit">PSI</span></div></div>
         </div>
       </section>
     </main>
+
+    <footer class="bottom">
+      <div class="np-card">
+        <div id="np-app">Media Bridge</div>
+        <div id="np-title">No Track Playing</div>
+        <div id="np-artist">Waiting for relay, BroadcastChannel, storage, or hook</div>
+      </div>
+      <div class="np-card">
+        <div class="rpm-sub">Watchdog &amp; Liveness</div>
+        <div id="liveness-status" style="font-size:13px;font-weight:600;">Idle</div>
+        <div id="dtc-status" style="font-size:12px;color:var(--muted);">DTCs: none</div>
+      </div>
+    </footer>
   </div>
 
-  <aside id="settings-menu" class="settings-menu" aria-label="Settings">
-    <div class="settings-group">
-      <div class="settings-group-title">1. Vehicle &amp; OBD2</div>
-      <button id="set-ble" class="settings-item" type="button"><span>BLE + Auto-Reconnect</span><span id="set-ble-state" class="label">RETRY</span></button>
-      <button id="set-batch" class="settings-item" type="button"><span>Reset PID Capabilities</span><span id="set-batch-state" class="label">PROBE</span></button>
-      <button id="set-torque" class="settings-item" type="button"><span>Torque Bridge Poll</span><span id="set-torque-state" class="label">OFF</span></button>
-      <button id="set-diag" class="settings-item" type="button"><span>DTCs · Mode 06/07 · Service</span><span class="label">OPEN</span></button>
-    </div>
-    <div class="settings-group">
-      <div class="settings-group-title">2. Display &amp; Ergonomics</div>
-      <button id="set-stealth" class="settings-item" type="button"><span>Stealth / Dim</span><span id="set-stealth-state" class="label">OFF</span></button>
-      <button id="set-swap" class="settings-item" type="button"><span>Swap L/R Columns</span><span id="set-swap-state" class="label">STD</span></button>
-      <button id="set-audio" class="settings-item" type="button"><span>Chimes &amp; Voice Alerts</span><span id="set-audio-state" class="label">ON</span></button>
-      <button id="set-perms" class="settings-item" type="button"><span>Permissions &amp; Wake Lock</span><span class="label">OPEN</span></button>
-    </div>
-    <div class="settings-group">
-      <div class="settings-group-title">3. 3D Navigation &amp; Radar</div>
-      <button id="set-terrain" class="settings-item" type="button"><span>3D View (On / 2D Streets)</span><span id="set-terrain-state" class="label">3D ON</span></button>
-      <button id="set-zoom" class="settings-item" type="button"><span>Speed-Sensitive Zoom</span><span id="set-zoom-state" class="label">AUTO</span></button>
-      <div style="padding:2px 4px;">
-        <label class="label" for="radar-relay-url">Radar Relay JSON URL</label>
-        <input id="radar-relay-url" class="media-sync-input" type="url" placeholder="https://.../radar.json" />
-      </div>
-      <div style="padding:2px 4px;">
-        <label class="label" for="dot-feed-url">DOT / Traffic Feed URL</label>
-        <input id="dot-feed-url" class="media-sync-input" type="url" placeholder="https://.../events.geojson" />
-      </div>
-    </div>
-    <div class="settings-group">
-      <div class="settings-group-title">4. Media &amp; System</div>
-      <div style="padding:2px 4px;">
-        <label class="label" for="np-relay-url">Now-Playing Relay URL(s)</label>
-        <input id="np-relay-url" class="media-sync-input" type="url" placeholder="https://.../now-playing" />
-      </div>
-      <button id="set-demo" class="settings-item" type="button"><span>Telemetry Demo Loop</span><span id="set-demo-state" class="label">OFF</span></button>
-      <button id="set-log" class="settings-item" type="button"><span>Watchdog, Recorder &amp; Log</span><span id="set-watchdog-state" class="label">LOST</span></button>
-    </div>
-  </aside>
-
-  <aside id="diag-drawer" class="drawer">
-    <strong>ELM327 Diagnostics</strong>
-    <div class="diag-tabs">
-      <button class="diag-tab active" data-t="dtc" type="button">DTCs</button>
-      <button class="diag-tab" data-t="mon" type="button">Mode 06</button>
-      <button class="diag-tab" data-t="maint" type="button">Service</button>
-      <button class="diag-tab" data-t="poll" type="button">Caps</button>
-    </div>
-    <div id="dt-dtc" class="diag-section active">
-      <div style="display:flex; gap:5px; flex-wrap:wrap;">
-        <button id="btn-m03" class="btn active" type="button">Mode 03</button>
-        <button id="btn-m07" class="btn" type="button">Mode 07</button>
-        <button id="btn-m04" class="btn danger" type="button">Mode 04: Arm</button>
-      </div>
-      <div id="dtc-list"><div class="dtc-row">Dictionary ready (P0133, P0300, P0420, P0171, P0115).</div></div>
-    </div>
-    <div id="dt-mon" class="diag-section"><div id="readiness-grid" class="mon-grid"></div><div id="misfire-grid" class="mon-grid"></div></div>
-    <div id="dt-maint" class="diag-section"><div id="maint-list"></div></div>
-    <div id="dt-poll" class="diag-section"><div class="dtc-row">Probing AD20-06492 capabilities...</div></div>
-  </aside>
-
-  <aside id="perm-drawer" class="drawer">
-    <strong>Permissions &amp; Storage</strong>
-    <div class="perm-item"><span>Screen Wake Lock</span><button id="btn-wl" class="btn active" type="button">Toggle</button></div>
-    <div class="perm-item"><span>Persistent Storage</span><button id="btn-persist" class="btn" type="button">Request</button></div>
-  </aside>
-
   <aside id="drawer" class="drawer">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:5px; flex-wrap:wrap;">
-      <strong>Event Log</strong>
-      <div style="display:flex; gap:5px;">
-        <button id="btn-rec" class="btn" type="button">REC: OFF</button>
-        <button id="btn-export-csv" class="btn" type="button">CSV</button>
-        <button id="btn-demo" class="btn" type="button">DEMO</button>
+    <div class="row" style="justify-content:space-between;">
+      <strong>Watchdog, Relay &amp; Event Log (v87)</strong>
+      <div class="row">
+        <button id="btn-probe" type="button">Probe ATRV/010C</button>
+        <button id="btn-recover" type="button">Cycle GATT</button>
+        <button id="btn-clear-log" type="button">Clear Log</button>
+        <button id="btn-close-drawer" type="button">Close</button>
       </div>
     </div>
-    <div id="log-box" class="log-box"></div>
+    <div class="row">
+      <input id="np-relay" type="text" placeholder="Now Playing relay URL(s), comma-separated" />
+      <button id="btn-save-relay" type="button">Save Relay</button>
+      <button id="btn-sweep-toggle" type="button">Loopback Sweep: OFF</button>
+      <button id="btn-test-np" type="button">Test NP</button>
+    </div>
+    <div id="event-log"></div>
   </aside>
 
   <script type="module">
     import { ObdEngine } from "./obd-engine.js?v=87";
-    import { MapEngine } from "./map-engine.js?v=87";
+    import { HudLivenessMonitor } from "./hud-liveness.js?v=87";
+    import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87";
 
     const $ = (id) => document.getElementById(id);
-    const cache = Object.create(null);
-    const setTxt = (el, v) => { if (!el) return; const s = String(v); if (cache[el.id] === s) return; cache[el.id] = s; el.textContent = s; };
-    const log = (m) => { const b = $("log-box"); if (!b) return; const d = document.createElement("div"); d.textContent = `[${new Date().toTimeString().slice(0,8)}] ${m}`; b.appendChild(d); b.scrollTop = b.scrollHeight; };
-    setInterval(() => setTxt($("live-clock"), new Date().toLocaleTimeString([], { hour12: true })), 1000);
+    const logEl = $("event-log");
+    const relayInput = $("np-relay");
+    const canvas = $("rpm-canvas");
+    const ctx = canvas.getContext("2d");
 
-    let stealthOn = localStorage.getItem("bk2_stealth") === "1";
-    let swapped = localStorage.getItem("bk2_swapped") === "1";
-    let isSwapping = false, demoTimer = null, demoTick = 0, wakeLock = null, clearArmed = false, recording = false;
-    const pullLog = [];
-
-    const relayInput = $("np-relay-url");
-    relayInput.value = localStorage.getItem("bk2_np_relay") || "";
-    relayInput.addEventListener("change", () => localStorage.setItem("bk2_np_relay", relayInput.value.trim()));
-
-    let lastNpSignature = "";
-    const forceShowNowPlaying = (raw, { force = false } = {}) => {
-      let j = raw;
-      if (typeof j === "string") {
-        const trimmed = j.trim();
-        if (!trimmed) return;
-        if (!trimmed.startsWith("{")) {
-          const [artist, ...rest] = trimmed.split(" - ");
-          j = rest.length ? { artist, title: rest.join(" - ") } : { title: trimmed };
-        } else { try { j = JSON.parse(trimmed); } catch { return; } }
-      }
-      if (j && typeof j === "object") j = j.nowPlaying || j.payload || j.data || j;
-      const title = String(j?.title ?? j?.track ?? j?.name ?? "").trim();
-      if (!title) return;
-      const artist = String(j?.artist ?? j?.subtitle ?? j?.author ?? j?.album ?? "").trim();
-      const app = String(j?.app ?? j?.package ?? j?.source ?? "YT Music").trim();
-      const state = String(j?.state ?? (j?.playing === false ? "paused" : "playing")).toLowerCase();
-      const sig = `${title}|${artist}|${app}|${state}`;
-      if (!force && sig === lastNpSignature) return;
-      lastNpSignature = sig;
-      try { localStorage.setItem("bk2_np_payload", JSON.stringify({ title, artist, app, state, ts: Date.now() })); } catch {}
-      setTxt($("np-title"), state === "paused" ? `⏸ ${title}` : title);
-      setTxt($("np-artist"), artist ? `${artist} · ${app}` : app);
-      $("media-card")?.classList.remove("flipped");
-    };
-
-    const npChannel = "BroadcastChannel" in window ? new BroadcastChannel("bk2_now_playing") : null;
-    npChannel?.addEventListener("message", (ev) => forceShowNowPlaying(ev.data, { force: true }));
-    window.addEventListener("message", (ev) => { if (ev.data?.type === "BK2_NOW_PLAYING" || ev.data?.title || ev.data?.track) forceShowNowPlaying(ev.data, { force: true }); });
-    window.addEventListener("storage", (ev) => { if (ev.key === "bk2_np_payload" && ev.newValue) forceShowNowPlaying(ev.newValue, { force: true }); });
-    try {
-      const qNp = new URLSearchParams(location.search).get("np");
-      const hMatch = location.hash.match(/np=([^&]+)/);
-      const seed = qNp || (hMatch ? decodeURIComponent(hMatch[1]) : "") || localStorage.getItem("bk2_np_payload") || "";
-      if (seed) forceShowNowPlaying(seed, { force: true });
-    } catch {}
-
-    let relayTimer = null;
-    async function pollRelay(force = false) {
-      const urls = (relayInput.value || "").split(",").map((u) => u.trim()).filter(Boolean);
-      if (!urls.length || navigator.onLine === false) return;
-      for (const url of urls) {
-        try {
-          const sep = url.includes("?") ? "&" : "?";
-          const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(2000) : undefined;
-          const r = await fetch(force ? `${url}${sep}_t=${Date.now()}` : url, { signal, cache: "no-store" });
-          if (!r.ok) continue;
-          const payload = (r.headers.get("content-type") || "").includes("application/json") ? await r.json() : await r.text();
-          forceShowNowPlaying(payload, { force });
-          break;
-        } catch {}
-      }
+    const logLines = [];
+    function appendLog(msg) {
+      const ts = new Date().toLocaleTimeString([], { hour12: false });
+      logLines.push(`[${ts}] ${msg}`);
+      if (logLines.length > 250) logLines.shift();
+      logEl.textContent = logLines.join("\n");
+      logEl.scrollTop = logEl.scrollHeight;
     }
-    const startRelayLoop = () => { clearInterval(relayTimer); pollRelay(true); relayTimer = setInterval(() => pollRelay(false), 2500); };
-    startRelayLoop();
-    relayInput.addEventListener("change", startRelayLoop);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollRelay(true); });
 
-    const mapEngine = new MapEngine({
-      hostId: "maplibre-host", canvasId: "map-2d-fallback", wrapId: "map-wrap",
-      onStatus: (s) => setTxt($("map-status-pill"), s),
-      onRouteInfo: ({ name, miles, mins, eta, maneuver }) => {
-        setTxt($("nav-street"), name); setTxt($("nav-dist"), `${miles} mi · ${mins} min`);
-        setTxt($("map-eta-chip"), `ETA ${eta} · ${miles} mi`);
-        setTxt($("nav-arrow"), maneuver.includes("left") ? "↰" : maneuver.includes("right") ? "↱" : "↑");
-        $("route-bar").classList.add("active"); setTxt($("route-summary"), `${name} · ${miles} mi`);
-      },
-      onSurfaceAlerts: ({ ice }) => {
-        $("hz-ice").classList.toggle("show", Boolean(ice));
-        $("card-wx-pill").classList.toggle("alert-ice", Boolean(ice));
-        setTxt($("card-wx-val"), ice ? "ICE" : "DRY");
-      },
-      onRadarAlert: (alert) => {
-        const blip = $("police-arrow-blip");
-        if (!blip) return;
-        blip.hidden = !alert;
-        if (!alert) return;
-        blip.classList.toggle("tier-hot", alert.miles <= 0.5 || alert.confidence >= 0.85);
-        blip.classList.toggle("tier-warn", alert.miles > 0.5 && alert.confidence < 0.85);
-        $("police-arrow").style.transform = `rotate(${alert.relDeg.toFixed(0)}deg)`;
-        setTxt($("police-dist"), `${alert.miles.toFixed(1)} mi`);
-      },
-      onLog: log
-    });
+    relayInput.value = localStorage.getItem("bk2_np_relay") || "";
 
-    const radarInput = $("radar-relay-url"), dotInput = $("dot-feed-url");
-    radarInput.value = localStorage.getItem("bk2_radar_relay") || "";
-    dotInput.value = localStorage.getItem("bk2_dot_feed") || "";
-    const syncRadarUrls = () => mapEngine.radar.setEndpoints({ relayUrl: radarInput.value, dotUrl: dotInput.value });
-    radarInput.addEventListener("change", syncRadarUrls);
-    dotInput.addEventListener("change", syncRadarUrls);
+    function updateSweepLabel() {
+      const on = localStorage.getItem("bk2_np_sweep") === "1";
+      $("btn-sweep-toggle").textContent = `Loopback Sweep: ${on ? "ON" : "OFF"}`;
+    }
+    updateSweepLabel();
 
-    const updateShiftBar = (rpm) => {
-      const segs = document.querySelectorAll("#shift-bar .shift-seg");
-      const lit = Math.max(0, Math.min(8, Math.round(((rpm - 1800) / 4800) * 8)));
-      segs.forEach((seg, i) => {
-        seg.className = "shift-seg";
-        if (i < lit) seg.classList.add(i >= 6 ? "on-red" : i >= 4 ? "on-warn" : "on-ice");
+    let lastFrameAt = 0;
+
+    function drawHistory(history) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(143,163,196,0.14)";
+      ctx.lineWidth = 1;
+      for (let y = 40; y < h; y += 45) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      if (!history || history.count < 2) return;
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      history.forEachOrdered((val, i, n) => {
+        const x = (i / Math.max(1, n - 1)) * (w - 16) + 8;
+        const norm = Math.max(0, Math.min(1, val / 8000));
+        const y = h - 14 - norm * (h - 28);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       });
-    };
+      ctx.stroke();
+    }
+
+    function fmtNum(v, digits = 0) {
+      return typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "---";
+    }
 
     const obd = new ObdEngine({
-      onLog: log,
-      onQueueChange: (n) => setTxt($("queue-pill"), `Q:${n}`),
-      onDtcs: (codes) => { $("dtc-list").innerHTML = codes.map((c) => `<div class="dtc-row"><strong>${c.code}</strong> · ${c.desc}</div>`).join(""); },
-      onStateChange: () => syncSettings(),
-      onCapabilities: (caps) => {
-        const setBtn = (id, st) => { const el = $(id); if (!el) return; const unsup = st === "unsupported"; el.disabled = unsup; el.title = unsup ? "Unsupported by AD20/ECU" : ""; };
-        setBtn("btn-m03", caps.mode03); setBtn("btn-m07", caps.mode07); setBtn("btn-m04", caps.mode04);
-        const tab6 = document.querySelector('.diag-tab[data-t="mon"]');
-        if (tab6) tab6.disabled = caps.mode06 === "unsupported";
-        const unsupPids = Object.entries(caps.pids).filter(([, v]) => v === "unsupported").map(([k]) => k);
-        $("dt-poll").innerHTML = `<div class="dtc-row">Dimmed PIDs: ${unsupPids.length ? unsupPids.join(", ") : "none"}</div>`;
+      onLog: appendLog,
+      onQueueChange: (len) => { $("q-pill").textContent = `Q: ${len}`; },
+      onDtcs: (codes) => {
+        $("dtc-status").textContent = codes.length
+          ? `DTCs: ${codes.map((c) => c.code).join(", ")}`
+          : "DTCs: none";
       },
-      onFrame: (f) => {
-        document.querySelectorAll(".card").forEach((c) => c.classList.remove("stale"));
-        $("obd-pill").textContent = "OBD LIVE"; $("obd-pill").className = "pill ok";
-        $("rpm-card")?.classList.toggle("redline", f.rpm >= 6200);
-        $("rpm-card")?.classList.toggle("verified", (f.verifiedCount || 0) >= 3);
-        updateShiftBar(f.rpm);
+      onCapabilities: (caps) => {
+        $("elm-status").textContent = `ELM: ${caps.elmReady ? "READY" : "INIT"}`;
+      },
+      onStateChange: () => {
+        const pill = $("ble-pill");
+        if (obd.connecting) {
+          pill.textContent = "BLE CONNECTING";
+          pill.className = "pill warn";
+        } else if (obd.connected) {
+          pill.textContent = `BLE READY (${obd._writeMode})`;
+          pill.className = "pill ok";
+        } else {
+          pill.textContent = "BLE DISCONNECTED";
+          pill.className = "pill bad";
+        }
+        $("ble-meta").textContent = obd.txChar
+          ? `TX ${obd.txChar.uuid.slice(0, 8)} / RX ${(obd.rxChar?.uuid || "none").slice(0, 8)}`
+          : "TX/RX: --";
+      },
+      onFrame: (frame) => {
+        lastFrameAt = performance.now();
+        const dataPill = $("data-pill");
+        dataPill.textContent = frame.verifiedCount > 0 ? "OBD LIVE" : "OBD FIRST-FRAME";
+        dataPill.className = frame.verifiedCount > 0 ? "pill ok" : "pill warn";
 
-        setTxt($("rpm-val"), Math.round(f.rpm)); setTxt($("speed-val"), Math.round(f.mph)); setTxt($("tps-val"), Math.round(f.tps ?? 0));
-        setTxt($("timing-val"), `${Math.round(f.timing ?? 0)}°`); setTxt($("rail-val"), `${Math.round(f.rail ?? 0)} PSI`);
-        setTxt($("coolant-val"), `${Math.round(f.coolantF)}°F`); setTxt($("oil-val"), `${Math.round(f.oilF ?? 0)}°F`);
-        setTxt($("iat-val"), `${Math.round(f.iatF)}°F`); setTxt($("ambient-val"), `${Math.round(f.ambientF ?? f.iatF)}°F`);
-        setTxt($("top-batt"), `${Number(f.volts ?? 0).toFixed(1)}V`);
-        $("top-batt").classList.toggle("batt-ok", f.volts >= 13 && f.volts <= 15);
-        $("rpm-bar").style.width = `${Math.min(100, f.ema.rpm / 7000 * 100)}%`;
-        $("tps-bar").style.width = `${Math.min(100, f.ema.tps)}%`;
-        $("oil-warmup").classList.toggle("ready", (f.oilF ?? 0) >= 180);
-        setTxt($("gear-tag"), `GEAR ${f.gear || "--"}`);
-        $("warn-banner").classList.toggle("show", f.coolantAlert);
-        setTxt($("coolant-state"), f.coolantAlert ? "OVERHEAT LOCK" : "NORMAL");
-        if (typeof f.rttMs === "number") setTxt($("map-status-pill"), `${mapEngine.mode.toUpperCase()} · ${f.rttMs}ms`);
-        mapEngine.setTelemetry(f.mph, f.ambientF ?? f.iatF, true);
-
-        if (recording) pullLog.push({ ts: Date.now(), rpm: f.rpm, mph: f.mph, tps: f.tps, timing: f.timing, rail: f.rail, coolantF: f.coolantF, oilF: f.oilF ?? "", iatF: f.iatF, volts: f.volts });
-
-        const sp = $("spark"), ctx = sp.getContext("2d");
-        ctx.clearRect(0, 0, sp.width, sp.height); ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
-        f.history.forEachOrdered((v, i, n) => { const x = (i / Math.max(1, n - 1)) * sp.width, y = sp.height - Math.min(1, v / 7000) * (sp.height - 4) - 2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-        ctx.stroke();
+        $("val-rpm").textContent = fmtNum(frame.rpm, 0);
+        $("val-mph").textContent = fmtNum(frame.mph, 0);
+        $("val-volts").textContent = fmtNum(frame.volts, 1);
+        $("val-coolant").textContent = fmtNum(frame.coolantF, 0);
+        $("val-tps").textContent = fmtNum(frame.tps, 0);
+        $("val-map").textContent = fmtNum(frame.mapKpa, 0);
+        $("val-load").textContent = fmtNum(frame.load, 0);
+        $("val-iat").textContent = fmtNum(frame.iatF, 0);
+        $("val-rail").textContent = frame.rail ? fmtNum(frame.rail, 0) : fmtNum(frame.timing, 1);
+        $("val-gear").innerHTML = `${frame.gear || "--"} <span id="val-ver" style="font-size:13px;color:var(--muted);">${frame.verifiedCount ?? 0}</span>`;
+        $("rtt-pill").textContent = `RTT: ${frame.rttMs != null ? `${frame.rttMs}ms` : "--"}`;
+        $("tach-card").classList.toggle("alert", Boolean(frame.coolantAlert));
+        drawHistory(frame.history);
       }
     });
 
-    const is3dActive = () => !mapEngine.userLocked2D && mapEngine.terrainEnabled;
+    window.obd = obd;
 
-    function syncSettings() {
-      const live = obd.lastPacketTs && (performance.now() - obd.lastPacketTs <= 1500);
-      setTxt($("set-ble-state"), obd.connecting ? "BUSY" : (obd.connected ? "LIVE" : "RETRY"));
-      setTxt($("set-torque-state"), obd.torqueTimer ? "ON" : "OFF");
-      setTxt($("set-stealth-state"), stealthOn ? "ON" : "OFF");
-      setTxt($("set-swap-state"), swapped ? "SWAPPED" : "STD");
-      setTxt($("set-audio-state"), obd.audioEnabled ? "ON" : "MUTED");
-      setTxt($("set-terrain-state"), is3dActive() ? "3D ON" : "2D");
-      setTxt($("set-zoom-state"), mapEngine.manualZoom == null ? "AUTO" : "LOCKED");
-      setTxt($("set-demo-state"), demoTimer ? "ON" : "OFF");
-      setTxt($("set-watchdog-state"), live ? "LIVE" : "LOST");
-      document.body.classList.toggle("stealth-mode", stealthOn);
-      $("btn-stealth").classList.toggle("active", stealthOn);
-      $("hud-grid").classList.toggle("swapped", swapped);
-      $("btn-terrain").classList.toggle("active", is3dActive());
-    }
-    syncSettings();
-
-    const setDriveMode = (mode) => {
-      document.body.classList.remove("drive-cruise", "drive-canyon", "drive-stealth");
-      document.body.classList.add(`drive-${mode}`);
-      document.querySelectorAll(".mode-chip").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
-      if (mode === "stealth") { stealthOn = true; obd.audioEnabled = false; mapEngine.setPitchProfile(48, 16.5); }
-      else if (mode === "canyon") { stealthOn = false; obd.audioEnabled = true; mapEngine.setPitchProfile(68, 18.2); }
-      else { stealthOn = false; obd.audioEnabled = true; mapEngine.setPitchProfile(62, null); }
-      localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0");
-      localStorage.setItem("bk2_drive_mode", mode);
-      syncSettings();
-    };
-    document.querySelectorAll(".mode-chip").forEach((b) => { b.onclick = () => setDriveMode(b.dataset.mode); });
-
-    function swapColumnsAnimated(dir = "toggle") {
-      if (isSwapping) return;
-      const nextSwapped = !swapped;
-      isSwapping = true;
-      const left = $("col-left"), right = $("col-right");
-      const outL = dir === "right" ? "col-swap-out-right" : "col-swap-out-left";
-      const outR = dir === "right" ? "col-swap-out-left" : "col-swap-out-right";
-      const inL = nextSwapped ? "col-swap-in-from-right" : "col-swap-in-from-left";
-      const inR = nextSwapped ? "col-swap-in-from-left" : "col-swap-in-from-right";
-      left.classList.add(outL); right.classList.add(outR);
-      setTimeout(() => {
-        swapped = nextSwapped; localStorage.setItem("bk2_swapped", swapped ? "1" : "0"); syncSettings();
-        left.classList.remove(outL); right.classList.remove(outR);
-        left.classList.add(inL); right.classList.add(inR);
-        setTimeout(() => { left.classList.remove(inL); right.classList.remove(inR); isSwapping = false; }, 420);
-      }, 210);
-    }
-
-    function attachColumnSwipe(el) {
-      let startX = 0, startY = 0, tracking = false, fired = false;
-      const onStart = (x, y, t) => { if (t?.closest?.("button, input, .media-card")) return; startX = x; startY = y; tracking = true; fired = false; };
-      const onMove = (x, y) => {
-        if (!tracking || fired || isSwapping) return;
-        const dx = x - startX, dy = y - startY;
-        if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.25) { fired = true; tracking = false; swapColumnsAnimated(dx > 0 ? "right" : "left"); }
-      };
-      const onEnd = () => { tracking = false; fired = false; };
-      el.addEventListener("touchstart", (e) => { const t = e.touches?.[0]; if (t) onStart(t.clientX, t.clientY, e.target); }, { passive: true });
-      el.addEventListener("touchmove", (e) => { const t = e.touches?.[0]; if (t) onMove(t.clientX, t.clientY); }, { passive: true });
-      el.addEventListener("touchend", onEnd, { passive: true });
-      el.addEventListener("touchcancel", onEnd, { passive: true });
-      el.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") onStart(e.clientX, e.clientY, e.target); });
-      el.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") onMove(e.clientX, e.clientY); });
-      el.addEventListener("pointerup", onEnd);
-      el.addEventListener("pointercancel", onEnd);
-    }
-    attachColumnSwipe($("col-left")); attachColumnSwipe($("col-right"));
-
-    setInterval(() => {
-      if (!obd.lastPacketTs || performance.now() - obd.lastPacketTs > 1500) {
-        $("obd-pill").textContent = "OBD LOST"; $("obd-pill").className = "pill lost";
-        document.querySelectorAll(".card").forEach((c) => c.classList.add("stale"));
-        ["rpm-val","speed-val","tps-val","timing-val","rail-val","coolant-val","oil-val","iat-val","ambient-val"].forEach((id) => setTxt($(id), "---"));
-        setTxt($("top-batt"), "---");
-        updateShiftBar(0);
-        syncSettings();
+    const liveness = new HudLivenessMonitor(obd, {
+      getReadoutSnapshot: () => ({
+        rpm: obd.state.rpm,
+        mph: obd.state.mph,
+        volts: obd.state.volts,
+        coolantF: obd.state.coolantF,
+        tps: obd.state.tps,
+        mapKpa: obd.state.mapKpa,
+        load: obd.state.load
+      }),
+      onDiag: (msg) => {
+        $("liveness-status").textContent = msg;
+        appendLog(msg);
       }
-    }, 500);
+    });
+    liveness.start();
 
-    function renderMaint() {
-      $("readiness-grid").innerHTML = ["CAT","EVAP","O2","EGR"].map((k) => `<div class="mon-pill"><span>${k}</span><span>RDY</span></div>`).join("");
-      $("misfire-grid").innerHTML = [1,2,3,4,5,6].map((c) => `<div class="mon-pill"><span>CYL ${c}</span><span>0</span></div>`).join("");
-      $("maint-list").innerHTML = obd.maint.map((m) => `<div class="maint-item"><div style="display:flex;justify-content:space-between;"><span>${m.name}</span><span>${m.rem} mi</span></div><div class="maint-bar ${m.rem<=500?"warn":""}"><i style="width:${Math.min(100,m.rem/m.interval*100)}%"></i></div></div>`).join("");
+    const npBridge = createNowPlayingBridge({
+      titleEl: $("np-title"),
+      artistEl: $("np-artist"),
+      appEl: $("np-app"),
+      relayInput,
+      log: appendLog
+    });
+    window.npBridge = npBridge;
+
+    // Watchdog staleness indicator (does not blank first-frame data)
+    setInterval(() => {
+      if (!obd.connected) {
+        $("data-pill").textContent = "OBD OFF";
+        $("data-pill").className = "pill";
+        return;
+      }
+      if (!lastFrameAt) return;
+      const age = Math.round((performance.now() - lastFrameAt) / 1000);
+      if (age >= 5) {
+        $("data-pill").textContent = `OBD STALE (${age}s)`;
+        $("data-pill").className = "pill warn";
+      }
+    }, 1000);
+
+    // Controls
+    $("btn-connect").addEventListener("click", () => {
+      if (obd.connected) obd.disconnectBle();
+      else obd.connectBle(false);
+    });
+    $("btn-torque").addEventListener("click", () => obd.startTorqueBridge());
+    $("btn-drawer").addEventListener("click", () => $("drawer").classList.toggle("open"));
+    $("btn-close-drawer").addEventListener("click", () => $("drawer").classList.remove("open"));
+    $("btn-clear-log").addEventListener("click", () => { logLines.length = 0; logEl.textContent = ""; });
+    $("btn-probe").addEventListener("click", () => { obd.enqueue("ATRV"); obd.enqueue("010C"); });
+    $("btn-recover").addEventListener("click", () => obd._recoverGattStall?.());
+    $("btn-save-relay").addEventListener("click", () => {
+      localStorage.setItem("bk2_np_relay", relayInput.value.trim());
+      npBridge.poll();
+      appendLog("Saved Now Playing relay URL(s).");
+    });
+    $("btn-sweep-toggle").addEventListener("click", () => {
+      const next = localStorage.getItem("bk2_np_sweep") === "1" ? "0" : "1";
+      localStorage.setItem("bk2_np_sweep", next);
+      updateSweepLabel();
+      npBridge.poll();
+    });
+    $("btn-test-np").addEventListener("click", () => {
+      window.__bk2SetNowPlaying?.({ title: "Test Track", artist: "BK2 Bridge", app: "YT Music", playing: true });
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
-    renderMaint();
 
-    const closeDrawers = () => ["settings-menu","diag-drawer","perm-drawer","drawer"].forEach((id) => $(id).classList.remove("open"));
-    $("btn-settings").onclick = (e) => { e.stopPropagation(); const o = !$("settings-menu").classList.contains("open"); closeDrawers(); if (o) { syncSettings(); $("settings-menu").classList.add("open"); } };
-    document.addEventListener("click", (e) => { if (!e.target.closest("#settings-menu, .btn-glove")) $("settings-menu").classList.remove("open"); });
-
-    const toggle3dMode = () => { try { mapEngine.set3DEnabled(!is3dActive()); } catch (err) { log(`3D toggle err: ${err?.message || err}`); } finally { syncSettings(); } };
-    const triggerBle = () => { if (!obd.connecting) obd.connectBle(false); };
-    $("btn-terrain").onclick = toggle3dMode; $("set-terrain").onclick = toggle3dMode;
-    $("btn-ble").onclick = triggerBle; $("set-ble").onclick = triggerBle;
-    $("set-batch").onclick = () => { obd.resetCapabilities(true); log("PID capabilities reset & re-probing."); };
-    $("set-torque").onclick = () => { obd.startTorqueBridge(); syncSettings(); };
-    $("set-diag").onclick = () => { closeDrawers(); $("diag-drawer").classList.add("open"); };
-    $("set-perms").onclick = () => { closeDrawers(); $("perm-drawer").classList.add("open"); };
-    $("set-log").onclick = () => { closeDrawers(); $("drawer").classList.add("open"); };
-    const toggleStealth = () => { stealthOn = !stealthOn; localStorage.setItem("bk2_stealth", stealthOn ? "1" : "0"); syncSettings(); };
-    $("btn-stealth").onclick = toggleStealth; $("set-stealth").onclick = toggleStealth;
-    $("set-swap").onclick = () => swapColumnsAnimated("toggle");
-    $("set-audio").onclick = () => { obd.audioEnabled = !obd.audioEnabled; localStorage.setItem("bk2_audio", obd.audioEnabled ? "1" : "0"); syncSettings(); };
-    $("set-zoom").onclick = () => { mapEngine.manualZoom = mapEngine.manualZoom == null ? 17.5 : null; syncSettings(); };
-    $("btn-zoom-in").onclick = () => { mapEngine.manualZoom = Math.min(19, (mapEngine.map?.getZoom() || 17) + 0.6); mapEngine.applyCamera(); syncSettings(); };
-    $("btn-zoom-out").onclick = () => { mapEngine.manualZoom = Math.max(12, (mapEngine.map?.getZoom() || 17) - 0.6); mapEngine.applyCamera(); syncSettings(); };
-    $("btn-center").onclick = () => { mapEngine.manualZoom = null; mapEngine.autoFollow = true; mapEngine.applyCamera(); syncSettings(); };
-    $("btn-hazard").onclick = () => { mapEngine.flagLocalPolice(); $("hz-trap").classList.add("show"); log("Local police/radar pin flagged."); };
-
-    $("btn-search").onclick = () => $("search-sheet").classList.toggle("open");
-    $("search-close").onclick = () => $("search-sheet").classList.remove("open");
-    $("search-go").onclick = async () => {
-      const list = await mapEngine.searchPlaces($("search-input").value);
-      $("search-results").innerHTML = "";
-      list.forEach((it) => {
-        const b = document.createElement("button"); b.type = "button"; b.className = "search-result";
-        b.innerHTML = `<span>${it.display_name.split(",")[0]}</span><strong>Route</strong>`;
-        b.onclick = () => mapEngine.buildRoute(+it.lon, +it.lat, it.display_name.split(",")[0]);
-        $("search-results").appendChild(b);
-      });
-    };
-    $("route-sim").onclick = () => mapEngine.toggleSimDrive();
-    $("route-clear").onclick = () => { mapEngine.clearRoute(); $("route-bar").classList.remove("active"); };
-
-    document.querySelectorAll(".diag-tab").forEach((t) => { t.onclick = () => { if (t.disabled) return; document.querySelectorAll(".diag-tab").forEach((x) => x.classList.toggle("active", x === t)); document.querySelectorAll(".diag-section").forEach((s) => s.classList.toggle("active", s.id === `dt-${t.dataset.t}`)); }; });
-    $("btn-m03").onclick = () => obd.enqueue("03");
-    $("btn-m07").onclick = () => obd.enqueue("07");
-    $("btn-m04").onclick = () => {
-      if (!clearArmed) { clearArmed = true; $("btn-m04").textContent = "Confirm"; $("btn-m04").classList.add("armed"); return; }
-      clearArmed = false; $("btn-m04").textContent = "Mode 04: Arm"; $("btn-m04").classList.remove("armed"); obd.enqueue("04");
-    };
-
-    $("btn-wl").onclick = async () => {
-      if (wakeLock) { await wakeLock.release().catch(() => {}); wakeLock = null; $("btn-wl").textContent = "Off"; return; }
-      if ("wakeLock" in navigator) { wakeLock = await navigator.wakeLock.request("screen").catch(() => null); $("btn-wl").textContent = wakeLock ? "Active" : "Blocked"; }
-    };
-    $("btn-persist").onclick = async () => { if (navigator.storage?.persist) log(`Persist: ${await navigator.storage.persist()}`); };
-
-    $("media-card").onclick = (e) => {
-      if (e.target.closest("#btn-yt,#btn-sp")) return;
-      if (e.target.closest("#btn-np-back")) { $("media-card").classList.remove("flipped"); pollRelay(true); return; }
-      $("media-card").classList.toggle("flipped");
-    };
-    $("btn-yt").onclick = (e) => { e.stopPropagation(); window.open("https://music.youtube.com", "_blank", "noopener"); };
-    $("btn-sp").onclick = (e) => { e.stopPropagation(); window.open("https://open.spotify.com", "_blank", "noopener"); };
-
-    $("btn-rec").onclick = () => {
-      recording = !recording;
-      $("btn-rec").textContent = recording ? "REC: ON" : "REC: OFF";
-      $("btn-rec").classList.toggle("armed", recording);
-    };
-    $("btn-export-csv").onclick = () => {
-      if (!pullLog.length) return log("No recorded frames to export.");
-      const rows = ["ts,rpm,mph,tps,timing,rail,coolantF,oilF,iatF,volts", ...pullLog.map((r) => [r.ts, r.rpm, r.mph, r.tps, r.timing, r.rail, r.coolantF, r.oilF, r.iatF, r.volts].join(","))];
-      const blob = new Blob([rows.join("\n")], { type: "text/csv" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bk2-pull-${Date.now()}.csv`; a.click(); URL.revokeObjectURL(a.href);
-    };
-
-    const toggleDemo = () => {
-      if (demoTimer) { clearInterval(demoTimer); demoTimer = null; syncSettings(); return; }
-      demoTimer = setInterval(() => {
-        demoTick++;
-        const coolant = demoTick > 25 && demoTick < 42 ? 227 : demoTick >= 42 && demoTick < 55 ? 221 : 194;
-        obd.ingest({ rpm: 2800 + (demoTick % 12) * 340, mph: 58, tps: 36, timing: 21, rail: 1650, coolantF: coolant, oilF: 188, iatF: 48, ambientF: 33, volts: 14.2, gear: "4", rttMs: 58 });
-      }, 140);
-      syncSettings();
-    };
-    $("btn-demo").onclick = () => toggleDemo(); $("set-demo").onclick = () => toggleDemo();
-
-    if ("serviceWorker" in navigator) window.addEventListener("load", () => { if (location.protocol !== "file:") navigator.serviceWorker.register("./sw.js?v=87", { scope: "./" }).catch(() => {}); });
+    // Silent auto-reconnect attempt if permission was already granted
+    obd.tryPermittedReconnect?.();
   </script>
 </body>
 </html>
