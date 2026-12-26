@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#080c14" />
+  <link rel="manifest" href="./manifest.json" />
   <title>BK2 HUD — v87</title>
   <style>
     :root {
@@ -261,6 +262,7 @@
     import { ObdEngine } from "./obd-engine.js?v=87";
     import { HudLivenessMonitor } from "./hud-liveness.js?v=87";
     import { createNowPlayingBridge } from "./now-playing-bridge.js?v=87";
+    import { publishNowPlaying } from "./bk2-np-relay-helper.js?v=87";
 
     const $ = (id) => document.getElementById(id);
     const logEl = $("event-log");
@@ -364,6 +366,7 @@
     });
 
     window.obd = obd;
+    window.publishNowPlaying = publishNowPlaying;
 
     const liveness = new HudLivenessMonitor(obd, {
       getReadoutSnapshot: () => ({
@@ -429,7 +432,7 @@
       npBridge.poll();
     });
     $("btn-test-np").addEventListener("click", () => {
-      window.__bk2SetNowPlaying?.({ title: "Test Track", artist: "BK2 Bridge", app: "YT Music", playing: true });
+      publishNowPlaying({ title: "Test Track", artist: "BK2 Bridge", app: "YT Music", playing: true });
     });
 
     if ("serviceWorker" in navigator) {
@@ -438,6 +441,11 @@
 
     // Silent auto-reconnect attempt if permission was already granted
     obd.tryPermittedReconnect?.();
+
+    window.addEventListener("beforeunload", () => {
+      liveness.stop();
+      npBridge.destroy();
+    });
   </script>
 </body>
 </html>
